@@ -92,6 +92,17 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('../views/editor/ProposalDetailView.vue'),
   },
   {
+    path: '/collections',
+    name: 'collections',
+    component: () => import('../views/editor/CollectionView.vue'),
+  },
+  {
+    path: '/collections/:name',
+    name: 'collection-detail',
+    component: () => import('../views/editor/CollectionView.vue'),
+    props: true,
+  },
+  {
     path: '/editor/dataset/:registerId/concept/:conceptId',
     name: 'editor-concept-edit',
     component: () => import('../views/editor/ConceptEditView.vue'),
