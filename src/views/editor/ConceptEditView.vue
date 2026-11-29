@@ -12,6 +12,11 @@ import { availableTranslationLanguages, outdatedAgainst, translationPayload, tra
 import { GL } from '../../adapters/wire-keys'
 import type { JsonLdConcept, JsonLdLocalizedConcept } from '../../adapters/jsonld-types'
 import { getFactory } from '../../adapters/factory'
+import { useI18n } from '../../i18n'
+import { renderContent } from '../../utils/content-renderer'
+import { vMath } from '../../directives/v-math'
+
+const { t, dir } = useI18n()
 
 const props = defineProps<{ registerId: string; conceptId: string }>()
 
@@ -63,7 +68,7 @@ onMounted(async () => {
       ?? `${import.meta.env.BASE_URL}data/${props.registerId}`
     const res = await fetch(`${base}/concepts/${props.conceptId}.json`)
     if (!res.ok) {
-      loadError.value = `Concept ${props.conceptId} not found in ${props.registerId} (HTTP ${res.status}).`
+      loadError.value = t('editor.edit.notFound', { id: props.conceptId, register: props.registerId, status: String(res.status) })
       return
     }
     const json = (await res.json()) as JsonLdConcept
@@ -71,7 +76,7 @@ onMounted(async () => {
     const wireLanguages = Object.keys(localized)
     const eng = localized[SOURCE_LANG]
     if (!eng) {
-      loadError.value = `Concept ${props.conceptId} has no English localization (languages: ${wireLanguages.join(', ') || 'none'}).`
+      loadError.value = t('editor.edit.noEngLocalization', { id: props.conceptId, langs: wireLanguages.join(', ') || 'none' })
       return
     }
     conceptWire.value = json
@@ -107,11 +112,15 @@ function removeDesignation(i: number): void {
 }
 
 const CONTENT_GROUPS = [
-  { key: 'definitions', label: 'Definitions' },
-  { key: 'notes', label: 'Notes' },
-  { key: 'examples', label: 'Examples' },
+  { key: 'definitions', labelKey: 'editor.edit.definitions' },
+  { key: 'notes', labelKey: 'editor.edit.notes' },
+  { key: 'examples', labelKey: 'editor.edit.examples' },
 ] as const
 type ContentGroupKey = (typeof CONTENT_GROUPS)[number]['key']
+
+function groupLabel(key: ContentGroupKey): string {
+  return t(CONTENT_GROUPS.find((g) => g.key === key)?.labelKey ?? key)
+}
 
 function addEntry(key: ContentGroupKey): void {
   form.value[key].push({ content: '' })
@@ -146,7 +155,7 @@ async function submit(): Promise<void> {
     })
   } catch (e) {
     if (e instanceof ProblemError && e.status === 401) {
-      error.value = `${e.message} — editor identity arrives with the OAuth role binding (owner-gated); drafts can be created via the API once bound.`
+      error.value = t('editor.edit.identityNote', { message: e.message })
     } else {
       error.value = (e as Error).message
     }
@@ -157,33 +166,34 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <section class="concept-edit">
-    <h1>Edit concept {{ conceptId }}</h1>
+  <section class="concept-edit" :dir="dir">
+    <h1>{{ t('editor.edit.title', { id: conceptId }) }}</h1>
     <p class="hint">
-      Edits the
-      <select v-model="selectedLang" class="lang-select" aria-label="Language to edit">
+      {{ t('editor.edit.editsThe') }}
+      <select v-model="selectedLang" class="lang-select" :aria-label="t('editor.edit.langToEdit')">
         <option v-for="lang in languages" :key="lang" :value="lang">{{ lang }}</option>
       </select>
-      localization of
+      {{ t('editor.edit.localizationOf') }}
       <RouterLink :to="`/dataset/${registerId}/concept/${conceptId}`">{{ conceptId }}</RouterLink>
-      in <strong>{{ registerId }}</strong> and submits them as an editorial proposal.
+      {{ t('editor.edit.in') }} <strong>{{ registerId }}</strong>
+      {{ t('editor.edit.andSubmits') }}
       <span v-if="languages.length > 0" class="meta">
-        Languages: {{ languages.join(', ') }}. Switching languages resets the form.
+        {{ t('editor.edit.languagesMeta', { langs: languages.join(', ') }) }}
       </span>
     </p>
 
-    <p v-if="loading" class="hint">Loading…</p>
+    <p v-if="loading" class="hint">{{ t('editor.common.loading') }}</p>
     <p v-else-if="loadError" class="error">{{ loadError }}</p>
 
     <template v-else>
       <form @submit.prevent="submit">
         <fieldset v-if="isTranslation && completeness" class="translation-status">
-          <legend>Translation status — {{ selectedLang }}</legend>
+          <legend>{{ t('editor.edit.translationStatus', { lang: selectedLang }) }}</legend>
           <p class="meta">
             {{
               completeness.exists
-                ? 'This concept already carries a ' + selectedLang + ' localization.'
-                : 'No ' + selectedLang + ' localization yet — saving seeds a new one from the English source.'
+                ? t('editor.edit.exists', { lang: selectedLang })
+                : t('editor.edit.seeds', { lang: selectedLang })
             }}
           </p>
           <ul class="completeness">
@@ -193,53 +203,65 @@ async function submit(): Promise<void> {
           </ul>
           <ul class="outdated">
             <li v-for="f in outdatedFlags ?? []" :key="f.field" :class="{ outdated: f.outdated }">
-              <strong>{{ f.field }}{{ f.outdated ? ' — outdated' : '' }}</strong>: {{ f.note }}
+              <strong>{{ f.field }}{{ f.outdated ? ` — ${t('editor.edit.outdated')}` : '' }}</strong>: {{ f.note }}
             </li>
           </ul>
         </fieldset>
 
         <fieldset>
-          <legend>Designations</legend>
+          <legend>{{ t('editor.edit.designations') }}</legend>
           <div v-for="(d, i) in form.designations" :key="i" class="designation">
-            <label>Term <input v-model="d.term" type="text" required /></label>
-            <label>Normative status
+            <label>{{ t('editor.edit.term') }} <input v-model="d.term" type="text" required /></label>
+            <label>{{ t('editor.edit.normativeStatus') }}
               <select v-model="d.normativeStatus">
                 <option v-for="s in NORMATIVE_STATUSES" :key="s" :value="s">{{ s }}</option>
               </select>
             </label>
-            <label>Type
+            <label>{{ t('editor.edit.type') }}
               <select v-model="d.type">
-                <option v-for="t in DESIGNATION_TYPES" :key="t.type" :value="t.type">{{ t.label }}</option>
+                <option v-for="dt in DESIGNATION_TYPES" :key="dt.type" :value="dt.type">{{ dt.label }}</option>
               </select>
             </label>
-            <button type="button" class="remove" @click="removeDesignation(i)">Remove</button>
+            <button type="button" class="remove" @click="removeDesignation(i)">{{ t('editor.common.remove') }}</button>
           </div>
-          <button type="button" @click="addDesignation()">Add designation…</button>
+          <button type="button" @click="addDesignation()">{{ t('editor.edit.addDesignation') }}</button>
         </fieldset>
 
         <fieldset v-for="group in CONTENT_GROUPS" :key="group.key">
-          <legend>{{ group.label }}</legend>
+          <legend>{{ groupLabel(group.key) }}</legend>
           <div v-for="(entry, i) in form[group.key]" :key="i" class="content-entry">
-            <textarea v-model="entry.content" rows="4" :aria-label="`${group.label} entry ${i + 1}`"></textarea>
-            <button type="button" class="remove" @click="removeEntry(group.key, i)">Remove</button>
+            <textarea v-model="entry.content" rows="4" :aria-label="t('editor.edit.entryAria', { group: groupLabel(group.key), n: String(i + 1) })"></textarea>
+            <!-- Read-only preview through the shared content pipeline: the
+                 textarea stays plain text; math/tables/lists render exactly
+                 as on the concept pages. -->
+            <div
+              v-if="entry.content.trim() !== ''"
+              class="entry-preview"
+              v-math
+              :aria-label="t('editor.edit.previewAria', { group: groupLabel(group.key), n: String(i + 1) })"
+            >
+              <span class="preview-label">{{ t('editor.edit.previewLabel') }}</span>
+              <!-- eslint-disable-next-line vue/no-v-html — renderContent output is the app's sanctioned HTML -->
+              <div class="preview-body" v-html="renderContent(entry.content)"></div>
+            </div>
+            <button type="button" class="remove" @click="removeEntry(group.key, i)">{{ t('editor.common.remove') }}</button>
           </div>
-          <button type="button" @click="addEntry(group.key)">Add {{ group.label.toLowerCase() }} entry…</button>
+          <button type="button" @click="addEntry(group.key)">{{ t('editor.edit.addEntry', { group: groupLabel(group.key).toLowerCase() }) }}</button>
         </fieldset>
 
-        <label>Requester <input v-model="requester" type="text" required placeholder="your identity (e.g. name &lt;email&gt;)" /></label>
+        <label>{{ t('editor.common.requester') }} <input v-model="requester" type="text" required :placeholder="t('editor.common.requesterPlaceholder')" /></label>
 
-        <button type="submit" :disabled="saving">{{ saving ? 'Submitting…' : 'Submit as proposal' }}</button>
+        <button type="submit" :disabled="saving">{{ saving ? t('editor.common.submitting') : t('editor.edit.submit') }}</button>
       </form>
 
       <p v-if="error" class="error">{{ error }}</p>
       <p v-else-if="created" class="ok">
-        Proposal <RouterLink :to="`/proposals/${created.id}`">{{ created.id }}</RouterLink> created ({{ created.state }}).
+        {{ t('editor.edit.createdProposal') }}
+        <RouterLink :to="`/proposals/${created.id}`">{{ created.id }}</RouterLink>
+        {{ t('editor.common.created') }} ({{ created.state }}).
       </p>
 
-      <p class="fine-print">
-        Fine print: the structured <code>data</code> payload's translation into dataset YAML files is a
-        server-side follow-up slice — the proposal stores the payload; nothing writes dataset files today.
-      </p>
+      <p class="fine-print">{{ t('editor.edit.finePrint') }}</p>
     </template>
   </section>
 </template>
@@ -249,7 +271,14 @@ async function submit(): Promise<void> {
 fieldset { border: 1px solid var(--border-color, #ddd); border-radius: 6px; margin: 1rem 0; padding: 0.8rem; }
 legend { font-weight: 600; padding: 0 0.4rem; }
 .designation { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 0.6rem; align-items: end; margin-bottom: 0.6rem; }
-.content-entry { display: grid; grid-template-columns: 1fr auto; gap: 0.6rem; align-items: start; margin-bottom: 0.6rem; }
+.content-entry { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; gap: 0.6rem; align-items: start; margin-bottom: 0.6rem; }
+.content-entry textarea { grid-column: 1; grid-row: 1; }
+.content-entry .entry-preview { grid-column: 1; grid-row: 2; }
+.content-entry .remove { grid-column: 2; grid-row: 1 / span 2; }
+.entry-preview { border: 1px dashed var(--border-color, #ddd); border-radius: 4px; padding: 0.5rem 0.7rem; background: var(--preview-bg, #fafafa); }
+.preview-label { display: block; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted-fg, #666); margin-bottom: 0.3rem; }
+.preview-body :deep(.concept-table) { border-collapse: collapse; }
+.preview-body :deep(.concept-table th), .preview-body :deep(.concept-table td) { border: 1px solid var(--border-color, #ddd); padding: 0.2rem 0.5rem; }
 textarea { font-family: inherit; width: 100%; }
 form { display: grid; gap: 0.8rem; }
 .hint, .meta { color: var(--muted-fg, #666); }

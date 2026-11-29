@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { listProposals, type Proposal } from '../../lib/editor/proposals-api'
+import { useI18n } from '../../i18n'
+
+const { t, dir } = useI18n()
 
 const proposals = ref<Proposal[]>([])
 const error = ref('')
@@ -21,18 +24,21 @@ const stateTone = (state: string) =>
 </script>
 
 <template>
-  <section class="proposals">
-    <h1>Editorial proposals</h1>
-    <p class="hint">
-      Change requests over the register procedure (draft → submitted → under-review → accepted).
-      Accepted proposals are merged into the dataset repository as pull requests.
-    </p>
+  <section class="proposals" :dir="dir">
+    <h1>{{ t('editor.proposals.title') }}</h1>
+    <p class="hint">{{ t('editor.proposals.hint') }}</p>
     <p v-if="error" class="error">{{ error }}</p>
-    <p v-else-if="loading" class="hint">Loading…</p>
-    <p v-else-if="proposals.length === 0" class="hint">No proposals yet.</p>
+    <p v-else-if="loading" class="hint">{{ t('editor.common.loading') }}</p>
+    <p v-else-if="proposals.length === 0" class="hint">{{ t('editor.proposals.empty') }}</p>
     <table v-else class="proposal-table">
       <thead>
-        <tr><th>ID</th><th>Register</th><th>State</th><th>Title</th><th>Updated</th></tr>
+        <tr>
+          <th>{{ t('editor.proposals.colId') }}</th>
+          <th>{{ t('editor.proposals.colRegister') }}</th>
+          <th>{{ t('editor.proposals.colState') }}</th>
+          <th>{{ t('editor.proposals.colTitle') }}</th>
+          <th>{{ t('editor.proposals.colUpdated') }}</th>
+        </tr>
       </thead>
       <tbody>
         <tr v-for="p in proposals" :key="p.id">
@@ -44,17 +50,19 @@ const stateTone = (state: string) =>
         </tr>
       </tbody>
     </table>
-    <RouterLink class="new-link" to="/proposals/new">New proposal…</RouterLink>
+    <RouterLink class="new-link" to="/proposals/new">{{ t('editor.proposals.newLink') }}</RouterLink>
+    <RouterLink class="help-link" to="/editor/help">{{ t('editor.proposals.helpLink') }}</RouterLink>
   </section>
 </template>
 
 <style scoped>
 .proposal-table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
-.proposal-table th, .proposal-table td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border-color, #ddd); }
+.proposal-table th, .proposal-table td { text-align: start; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border-color, #ddd); }
 .badge { padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.85rem; }
 .badge.positive { background: var(--positive-bg, #d1f2d1); }
 .badge.negative { background: var(--negative-bg, #f2d1d1); }
 .badge.info { background: var(--info-bg, #d1e3f2); }
 .error { color: var(--negative-fg, #a11); }
 .new-link { display: inline-block; margin-top: 1rem; }
+.help-link { display: inline-block; margin-top: 1rem; margin-inline-start: 1rem; }
 </style>

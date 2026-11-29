@@ -398,3 +398,176 @@ browse.tree.collapse: Réduire
 browse.facets.language: Langue
 browse.facets.status: Statut
 browse.facets.source: Source
+
+# Surface éditoriale (glossarist-server #47 tranche 6)
+editor.common.loading: Chargement…
+editor.common.created: créé
+editor.common.remove: Supprimer
+editor.common.requester: Demandeur
+editor.common.requesterPlaceholder: "votre identité (ex. nom <courriel>)"
+editor.common.submitting: Envoi en cours…
+editor.proposals.title: Propositions éditoriales
+editor.proposals.hint: "Demandes de modification selon la procédure de registre (brouillon → soumis → en révision → accepté). Les propositions acceptées sont fusionnées dans le dépôt du jeu de données comme demandes de tirage."
+editor.proposals.empty: Aucune proposition pour l'instant.
+editor.proposals.colId: ID
+editor.proposals.colRegister: Registre
+editor.proposals.colState: État
+editor.proposals.colTitle: Titre
+editor.proposals.colUpdated: Mis à jour
+editor.proposals.newLink: Nouvelle proposition…
+editor.proposals.helpLink: Aide de l'éditeur
+editor.new.title: Nouvelle proposition
+editor.new.hint: "Une proposition est une demande de modification contre le dépôt d'un jeu de données d'un registre. La soumission la place dans la file de révision de l'organe de contrôle (procédure de registre FERIN)."
+editor.new.register: Registre
+editor.new.docTitle: Titre
+editor.new.changes: "Changements (tableau JSON de {op, uuid, path?})"
+editor.new.changesPlaceholder: '[{"op":"update","uuid":"1.1","path":"concepts/1.1.yaml","content":"---\n…"}]'
+editor.new.invalidJson: Les changements doivent être un JSON valide.
+editor.new.createDraft: Créer le brouillon
+editor.new.draft: Brouillon
+editor.detail.backLink: ← toutes les propositions
+editor.detail.register: registre
+editor.detail.state: état
+editor.detail.prLink: "· demande de tirage ↗"
+editor.detail.eventLog: Journal des événements
+editor.detail.by: "par {actor}"
+editor.detail.proposedChanges: Changements proposés
+editor.detail.noChanges: Cette proposition ne porte aucun changement.
+editor.detail.loadingCurrent: Chargement de la localisation actuelle…
+editor.detail.newConceptNote: nouveau concept (ajout) — rien à comparer pour l'instant
+editor.detail.loadFailedNote: impossible de charger la localisation actuelle ({message})
+editor.detail.noDiffs: Aucune différence au niveau des champs par rapport à la localisation actuelle.
+editor.detail.colField: Champ
+editor.detail.colKind: Type
+editor.detail.colBefore: Avant
+editor.detail.colAfter: Après
+editor.edit.title: "Modifier le concept {id}"
+editor.edit.editsThe: Modifie la
+editor.edit.langToEdit: Langue à modifier
+editor.edit.localizationOf: localisation de
+editor.edit.in: dans
+editor.edit.andSubmits: et les soumet comme proposition éditoriale.
+editor.edit.languagesMeta: "Langues : {langs}. Changer de langue réinitialise le formulaire."
+editor.edit.notFound: "Concept {id} introuvable dans {register} (HTTP {status})."
+editor.edit.noEngLocalization: "Le concept {id} n'a pas de localisation anglaise (langues : {langs})."
+editor.edit.translationStatus: "État de la traduction — {lang}"
+editor.edit.exists: "Ce concept porte déjà une localisation {lang}."
+editor.edit.seeds: "Pas encore de localisation {lang} — l'enregistrement en crée une nouvelle depuis la source anglaise."
+editor.edit.outdated: obsolète
+editor.edit.designations: Désignations
+editor.edit.term: Terme
+editor.edit.normativeStatus: Statut normatif
+editor.edit.type: Type
+editor.edit.addDesignation: Ajouter une désignation…
+editor.edit.definitions: Définitions
+editor.edit.notes: Notes
+editor.edit.examples: Exemples
+editor.edit.entryAria: "entrée {group} {n}"
+editor.edit.addEntry: "Ajouter une entrée {group}…"
+editor.edit.previewLabel: Aperçu
+editor.edit.previewAria: "Aperçu rendu de l'entrée {group} {n}"
+editor.edit.submit: Soumettre comme proposition
+editor.edit.createdProposal: Proposition
+editor.edit.identityNote: "{message} — l'identité éditoriale arrive avec la liaison de rôle OAuth (réservée aux propriétaires) ; les brouillons peuvent être créés via l'API une fois la liaison établie."
+editor.edit.finePrint: "Note : la traduction de la charge utile structurée (data) en fichiers YAML du jeu de données est une tranche serveur à venir — la proposition stocke la charge utile ; rien n'écrit de fichiers de jeu de données aujourd'hui."
+editor.collections.title: Collections
+editor.collections.hint: "Une collection est un espace de travail local : un ensemble nommé de références de concepts conservé UNIQUEMENT dans ce navigateur (clé localStorage {key}) — elle n'est jamais écrite dans les données du registre. Le traitement par lot d'une collection produit UN brouillon de proposition éditoriale par registre ; rien n'écrit de fichiers de jeu de données."
+editor.collections.name: Nom
+editor.collections.namePlaceholder: p. ex. retrait-2026
+editor.collections.label: Libellé
+editor.collections.labelPlaceholder: libellé affiché (facultatif)
+editor.collections.create: Créer la collection
+editor.collections.empty: Aucune collection pour l'instant.
+editor.collections.colName: Nom
+editor.collections.colLabel: Libellé
+editor.collections.colConcepts: Concepts
+editor.collections.colFilter: Filtre
+editor.collections.notFound: "Aucune collection nommée « {name} » dans ce navigateur."
+editor.collections.backToList: Retour aux collections
+editor.collections.rename: Renommer
+editor.collections.delete: Supprimer la collection
+editor.collections.deleteConfirm: "Supprimer la collection « {name} » (et ses {count} références) de ce navigateur ?"
+editor.collections.conceptsLegend: "Concepts ({count})"
+editor.collections.noRefs: Aucun concept pour l'instant — ajoutez-en ci-dessous.
+editor.collections.colRegister: Registre
+editor.collections.colConcept: Concept
+editor.collections.colTerm: Terme (eng)
+editor.collections.notLoaded: "(non chargé : {message})"
+editor.collections.filterInvalid: filtre invalide
+editor.collections.match: correspond
+editor.collections.excluded: exclu
+editor.collections.loadDocs: Charger les documents de concepts
+editor.collections.loadDocsNote: (nécessaire pour les badges de filtre et l'aperçu du lot)
+editor.collections.addLegend: Ajouter des concepts
+editor.collections.pasteLabel: Collez l'URL d'un concept (tout déploiement) — ou un identifiant de concept nu avec le registre renseigné
+editor.collections.pastePlaceholder: "https://…/concept/1.9 ou 1.9"
+editor.collections.registerForIds: Registre (pour les identifiants nus et le sélecteur d'index)
+editor.collections.registerPlaceholder: p. ex. vim-2012
+editor.collections.addRef: Ajouter la référence
+editor.collections.loadIndex: Charger l'index du registre
+editor.collections.loadingIndex: Chargement de l'index…
+editor.collections.notAUrl: "Ce n'est pas une URL de concept — saisissez un registre ci-dessous et collez l'identifiant de concept nu."
+editor.collections.unrecognized: Cela ne ressemble ni à une URL de concept ni à un identifiant de concept nu.
+editor.collections.registerFirst: "Saisissez d'abord un identifiant de registre (p. ex. vim-2012)."
+editor.collections.indexUnavailable: "Index du registre {register} indisponible (HTTP {status})."
+editor.collections.filterIndex: Filtrer l'index
+editor.collections.indexQueryPlaceholder: identifiant ou terme…
+editor.collections.add: Ajouter
+editor.collections.indexTruncated: "{count} lignes de plus masquées — affinez le filtre."
+editor.collections.filterLegend: Expression de filtre (facultative — restreint le lot)
+editor.collections.expression: Expression
+editor.collections.filterPlaceholder: p. ex. entryStatus == retired
+editor.collections.grammarNote: "Grammaire : champ op valeur avec op ==, !=, startsWith. Champs : identifier, term, entryStatus, languageCode, classification, domain, reviewStatus, ou tout chemin littéral du fil (gl:localizedConcept.eng.gl:entryStatus, indices de tableau comme gl:domain.0.gl:conceptId)."
+editor.collections.applyFilter: Appliquer le filtre
+editor.collections.activeFilter: "Filtre actif :"
+editor.collections.batchLegend: "Opérations par lot — un brouillon de proposition par registre"
+editor.collections.addFirst: Ajoutez d'abord des concepts.
+editor.collections.transform: Transformation
+editor.collections.transform.setEntryStatus: Définir le statut d'entrée
+editor.collections.transform.addNote: Ajouter une note
+editor.collections.transform.setField: Définir le champ (entryStatus / languageCode)
+editor.collections.entryStatus: Statut d'entrée
+editor.collections.noteContent: Contenu de la note
+editor.collections.field: Champ
+editor.collections.value: Valeur
+editor.collections.previewChanges: Prévisualiser les changements
+editor.collections.previewSummary: "{changes} changement(s) sur {concepts} concept(s) — {summary} sur {register}."
+editor.collections.colConceptsTouched: Concepts touchés
+editor.collections.noPerField: Aucun changement par champ détecté.
+editor.collections.skipped: "Ignorés ({count}) :"
+editor.collections.titleIs: "Titre :"
+editor.collections.submitDraft: "Soumettre le brouillon de proposition ({count} changements)"
+editor.collections.pickRegister: "Choisissez le registre ciblé par ce lot (la collection doit contenir des références de celui-ci)."
+editor.collections.conflictNote: "{message} — conflit : le registre a probablement bougé pendant la préparation de ce lot. Refaites l'aperçu puis soumettez à nouveau."
+editor.collections.finePrint: "Note : la traduction de la charge utile structurée (data) en fichiers YAML du jeu de données est une tranche serveur à venir — la proposition stocke la charge utile ; rien n'écrit de fichiers de jeu de données aujourd'hui. Les collections ne vivent que dans ce navigateur."
+editor.help.title: Aide de l'éditeur
+editor.help.intro: "La surface éditoriale permet aux éditeurs enregistrés de proposer des changements au jeu de données d'un registre : modifier des localisations de concepts, réviser des différences au niveau des champs et exécuter des opérations par lot sur des collections organisées. Rien ici n'écrit directement de fichiers de jeu de données — chaque changement passe par le cycle de vie des propositions et aboutit comme demande de tirage."
+editor.help.lifecycleTitle: Le cycle de vie d'une proposition (FERIN)
+editor.help.lifecycleIntro: "Chaque proposition traverse quatre états. Les propositions acceptées sont fusionnées dans le dépôt du jeu de données comme demandes de tirage."
+editor.help.state.draft: brouillon
+editor.help.state.draftDesc: "La demande de modification existe mais n'a pas encore été envoyée en révision."
+editor.help.state.submitted: soumis
+editor.help.state.submittedDesc: "La proposition est dans la file de révision de l'organe de contrôle."
+editor.help.state.underReview: en révision
+editor.help.state.underReviewDesc: "Un réviseur évalue les différences au niveau des champs."
+editor.help.state.accepted: accepté
+editor.help.state.acceptedDesc: "Accepté = la demande de tirage de la proposition est fusionnée dans le dépôt du jeu de données."
+editor.help.viewsTitle: Rôle de chaque vue
+editor.help.view.proposalsTitle: Liste des propositions (/proposals)
+editor.help.view.proposalsBody: "Toutes les propositions éditoriales avec leur registre et leur état du cycle de vie ; liens vers la page de révision de chaque proposition."
+editor.help.view.newTitle: Nouvelle proposition (/proposals/new)
+editor.help.view.newBody: "Demande de modification libre : choisissez un registre, écrivez la charge utile JSON des changements, créez un brouillon."
+editor.help.view.detailTitle: Révision d'une proposition (/proposals/:id)
+editor.help.view.detailBody: "Le journal des événements et les différences Avant/Après au niveau des champs par rapport au contenu actuel du jeu de données, rendues par le même pipeline de contenu que les pages de concepts (maths, tableaux, listes)."
+editor.help.view.editTitle: Modification de concept (/editor/dataset/:registerId/concept/:conceptId)
+editor.help.view.editBody: "Modifier les désignations, définitions, notes et exemples d'une localisation ; changer de langue pour traduire ; les panneaux de complétude et d'obsolescence montrent ce que porte la localisation cible. Chaque modification est soumise comme un brouillon de proposition."
+editor.help.view.collectionsTitle: Collections (/collections)
+editor.help.view.collectionsBody: "Organiser un ensemble nommé de références de concepts dans ce navigateur, le restreindre avec une expression de filtre, prévisualiser une transformation par lot et soumettre un brouillon de proposition par registre."
+editor.help.limitsTitle: Limites honnêtes
+editor.help.limit.identityTitle: L'identité est réservée aux propriétaires
+editor.help.limit.identityBody: "L'identité éditoriale arrive avec la liaison de rôle OAuth, une étape de déploiement réservée aux propriétaires. Tant qu'elle n'est pas établie, les propositions peuvent être créées via l'API, pas via la surface web."
+editor.help.limit.translationTitle: Les nouvelles localisations stockent une charge utile, pas des fichiers
+editor.help.limit.translationBody: "Une proposition pour une localisation entièrement nouvelle stocke la charge utile structurée ; sa traduction en fichiers YAML du jeu de données est une tranche serveur à venir — rien n'écrit de fichiers de jeu de données aujourd'hui."
+editor.help.limit.collectionsTitle: Les collections sont purement locales
+editor.help.limit.collectionsBody: "Les collections ne vivent que dans le localStorage de ce navigateur — elles ne sont jamais écrites dans les données du registre, et effacer les données du site les supprime."
+editor.help.backLink: ← toutes les propositions
