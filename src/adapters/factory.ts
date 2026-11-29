@@ -95,6 +95,10 @@ export class AdapterFactory {
       manifest.datasetUri,
       ...(manifest.uriAliases ?? []),
       manifest.uriBase ? `${manifest.uriBase}/${registerId}/*` : undefined,
+      // The deployed SPA route shape (/dataset/:register/concept/:id) is
+      // what build-time URIs use (scripts/lib/concept-uri.ts) — register it
+      // so build-generated /dataset/ URIs resolve back to the register.
+      manifest.uriBase ? `${manifest.uriBase}/dataset/${registerId}/*` : undefined,
     ].filter(Boolean) as string[];
 
     this.uriRouter.registerDataset(
