@@ -4,6 +4,9 @@
 
 export type ProposalEvent = { at: string; state: string; actor?: string; note?: string };
 
+/** One editor change as carried in a proposal's payload: [{op, uuid, data}]. */
+export type ProposalChange = { op: string; uuid: string; data: unknown };
+
 export type Proposal = {
   id: string;
   register: string;
@@ -13,6 +16,7 @@ export type Proposal = {
   updatedAt?: string;
   prUrl?: string | null;
   publishedSha?: string | null;
+  changes: ProposalChange[];
 };
 
 export class ProblemError extends Error {
@@ -23,6 +27,15 @@ export class ProblemError extends Error {
     this.status = status;
     this.code = code;
   }
+}
+
+/** Pure: normalize the detail payload's changes array ([{op, uuid, data}]). */
+export function normalizeChanges(value: unknown): ProposalChange[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((row) => {
+    const c = (row ?? {}) as Record<string, unknown>;
+    return { op: String(c.op ?? ''), uuid: String(c.uuid ?? ''), data: c.data ?? null };
+  });
 }
 
 /** Pure: normalize one API row into the adapter's Proposal shape. */
@@ -36,6 +49,9 @@ export function normalizeProposal(row: Record<string, unknown>): Proposal {
     updatedAt: row.updated_at ? String(row.updated_at) : undefined,
     prUrl: row.pr_url ? String(row.pr_url) : null,
     publishedSha: row.published_sha ? String(row.published_sha) : null,
+    // The detail response carries the changes under `payload` (glossarist-server
+    // stores the submitted changes array there); list rows have none.
+    changes: normalizeChanges(row.payload),
   };
 }
 

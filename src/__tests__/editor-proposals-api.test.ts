@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeProposal, normalizeProposalList, parseProblem, ProblemError } from '../lib/editor/proposals-api'
+import { normalizeChanges, normalizeProposal, normalizeProposalList, parseProblem, ProblemError } from '../lib/editor/proposals-api'
 
 describe('editor proposals API adapter (#47 CR skeleton)', () => {
   it('normalizes one API row', () => {
@@ -19,6 +19,22 @@ describe('editor proposals API adapter (#47 CR skeleton)', () => {
     expect(normalizeProposalList([row])).toHaveLength(1)
     expect(normalizeProposalList({ proposals: [row] })).toHaveLength(1)
     expect(normalizeProposalList({})).toEqual([])
+  })
+
+  it('surfaces the detail payload as changes (#47 slice 3)', () => {
+    const payload = [{ op: 'update', uuid: '1.1', data: { 'gl:languageCode': 'eng' } }]
+    const p = normalizeProposal({
+      id: 'prop-2', register: 'vim-2012', state: 'draft', title: 't', payload,
+    })
+    expect(p.changes).toEqual(payload)
+    // List rows carry no payload — no changes.
+    expect(normalizeProposal({ id: 'p', register: 'r', state: 'draft', title: 't' }).changes).toEqual([])
+    // Malformed payloads degrade to empty, never throw.
+    expect(normalizeChanges(undefined)).toEqual([])
+    expect(normalizeChanges([null, {}])).toEqual([
+      { op: '', uuid: '', data: null },
+      { op: '', uuid: '', data: null },
+    ])
   })
 
   it('parses Problem-Details bodies into typed errors', () => {
