@@ -92,6 +92,12 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('../views/editor/ProposalDetailView.vue'),
   },
   {
+    path: '/editor/dataset/:registerId/concept/:conceptId',
+    name: 'editor-concept-edit',
+    component: () => import('../views/editor/ConceptEditView.vue'),
+    props: true,
+  },
+  {
     path: '/ontology/class/:classId',
     name: 'ontology-class',
     component: () => import('../views/OntologySchemaView.vue'),
