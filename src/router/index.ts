@@ -77,6 +77,21 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('../views/OntologySchemaView.vue'),
   },
   {
+    path: '/proposals',
+    name: 'proposals',
+    component: () => import('../views/editor/ProposalsView.vue'),
+  },
+  {
+    path: '/proposals/new',
+    name: 'proposal-new',
+    component: () => import('../views/editor/ProposalNewView.vue'),
+  },
+  {
+    path: '/proposals/:id',
+    name: 'proposal-detail',
+    component: () => import('../views/editor/ProposalDetailView.vue'),
+  },
+  {
     path: '/ontology/class/:classId',
     name: 'ontology-class',
     component: () => import('../views/OntologySchemaView.vue'),
