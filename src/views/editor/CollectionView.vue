@@ -28,7 +28,10 @@ import {
   type ConceptRef,
 } from '../../lib/editor/collections'
 import { createProposalDraft, ProblemError } from '../../lib/editor/proposals-api'
+import { useI18n } from '../../i18n'
 import taxonomyData from '../../data/taxonomies.json'
+
+const { t, dir } = useI18n()
 
 // `/collections` (list) and `/collections/:name` (detail) — one component for both.
 const props = defineProps<{ name?: string }>()
@@ -42,9 +45,9 @@ const ENTRY_STATUSES = Object.keys(taxonomies.entryStatus?.concepts ?? {})
 
 const BATCH_FIELD_PATHS = ['entryStatus', 'languageCode'] as const
 const TRANSFORM_KINDS = [
-  { kind: 'setEntryStatus', label: 'Set entry status' },
-  { kind: 'addNote', label: 'Add a note' },
-  { kind: 'setField', label: 'Set field (entryStatus / languageCode)' },
+  { kind: 'setEntryStatus', labelKey: 'editor.collections.transform.setEntryStatus' },
+  { kind: 'addNote', labelKey: 'editor.collections.transform.addNote' },
+  { kind: 'setField', labelKey: 'editor.collections.transform.setField' },
 ] as const
 
 const collections = ref<Collection[]>([])
@@ -138,7 +141,7 @@ function rename(): void {
 function remove(): void {
   if (!current.value) return
   const doomed = current.value.name
-  if (!window.confirm(`Delete collection "${doomed}" (and its ${doomedRefs.value.length} refs) from this browser?`)) return
+  if (!window.confirm(t('editor.collections.deleteConfirm', { name: doomed, count: String(doomedRefs.value.length) }))) return
   collections.value = deleteCollection(collections.value, doomed)
   persist()
   router.push('/collections')
@@ -218,12 +221,12 @@ function addFromPaste(): void {
     // Bare concept id — needs the picker register to be filled in.
     const register = pickerRegister.value.trim()
     if (register === '') {
-      addPasteError.value = 'Not a concept URL — enter a register below and paste the bare concept id.'
+      addPasteError.value = t('editor.collections.notAUrl')
       return
     }
     ref = { uuid: text, register }
   } else {
-    addPasteError.value = 'That does not look like a concept URL or a bare concept id.'
+    addPasteError.value = t('editor.collections.unrecognized')
     return
   }
   try {
@@ -247,14 +250,14 @@ async function loadIndex(): Promise<void> {
   indexEntries.value = []
   const register = pickerRegister.value.trim()
   if (register === '') {
-    indexError.value = 'Enter a register id first (e.g. vim-2012).'
+    indexError.value = t('editor.collections.registerFirst')
     return
   }
   indexLoading.value = true
   try {
     const res = await fetch(`${dataUrl(register)}/index.json`)
     if (!res.ok) {
-      indexError.value = `Register ${register} index not available (HTTP ${res.status}).`
+      indexError.value = t('editor.collections.indexUnavailable', { register, status: String(res.status) })
       return
     }
     const index = (await res.json()) as ConceptIndex
@@ -411,7 +414,7 @@ async function submitBatch(): Promise<void> {
   submitError.value = ''
   created.value = null
   if (batchRegister.value === '') {
-    submitError.value = 'Pick the register this batch targets (the collection must contain refs from it).'
+    submitError.value = t('editor.collections.pickRegister')
     return
   }
   submitting.value = true
@@ -424,9 +427,9 @@ async function submitBatch(): Promise<void> {
     })
   } catch (e) {
     if (e instanceof ProblemError && e.status === 401) {
-      submitError.value = `${e.message} — editor identity arrives with the OAuth role binding (owner-gated); drafts can be created via the API once bound.`
+      submitError.value = t('editor.edit.identityNote', { message: e.message })
     } else if (e instanceof ProblemError && e.status === 409) {
-      submitError.value = `${e.message} — conflict: the register likely moved while this batch was prepared. Re-preview and submit again.`
+      submitError.value = t('editor.collections.conflictNote', { message: e.message })
     } else {
       submitError.value = (e as Error).message
     }
@@ -437,28 +440,31 @@ async function submitBatch(): Promise<void> {
 </script>
 
 <template>
-  <section class="collections">
-    <h1>Collections</h1>
+  <section class="collections" :dir="dir">
+    <h1>{{ t('editor.collections.title') }}</h1>
     <p class="hint">
-      A collection is a local workspace: a named set of concept refs kept ONLY in this browser
-      (localStorage key <code>{{ collectionsStorageKey() }}</code>) — it is never written to register data.
-      Batching a collection produces ONE editorial proposal draft per register; nothing writes dataset files.
+      {{ t('editor.collections.hint', { key: collectionsStorageKey() }) }}
     </p>
     <p v-if="storageError" class="error">{{ storageError }}</p>
-    <p v-if="loading" class="hint">Loading…</p>
+    <p v-if="loading" class="hint">{{ t('editor.common.loading') }}</p>
 
     <template v-else-if="!props.name">
       <form class="create" @submit.prevent="create">
-        <label>Name <input v-model="newName" type="text" required placeholder="e.g. retire-2026" /></label>
-        <label>Label <input v-model="newLabel" type="text" placeholder="display label (optional)" /></label>
-        <button type="submit">Create collection</button>
+        <label>{{ t('editor.collections.name') }} <input v-model="newName" type="text" required :placeholder="t('editor.collections.namePlaceholder')" /></label>
+        <label>{{ t('editor.collections.label') }} <input v-model="newLabel" type="text" :placeholder="t('editor.collections.labelPlaceholder')" /></label>
+        <button type="submit">{{ t('editor.collections.create') }}</button>
       </form>
       <p v-if="newError" class="error">{{ newError }}</p>
 
-      <p v-if="collections.length === 0" class="hint">No collections yet.</p>
+      <p v-if="collections.length === 0" class="hint">{{ t('editor.collections.empty') }}</p>
       <table v-else class="collection-table">
         <thead>
-          <tr><th>Name</th><th>Label</th><th>Concepts</th><th>Filter</th></tr>
+          <tr>
+            <th>{{ t('editor.collections.colName') }}</th>
+            <th>{{ t('editor.collections.colLabel') }}</th>
+            <th>{{ t('editor.collections.colConcepts') }}</th>
+            <th>{{ t('editor.collections.colFilter') }}</th>
+          </tr>
         </thead>
         <tbody>
           <tr v-for="c in collections" :key="c.name">
@@ -472,26 +478,32 @@ async function submitBatch(): Promise<void> {
     </template>
 
     <template v-else-if="!current">
-      <p class="error">No collection named “{{ props.name }}” in this browser.</p>
-      <RouterLink to="/collections">Back to collections</RouterLink>
+      <p class="error">{{ t('editor.collections.notFound', { name: props.name ?? '' }) }}</p>
+      <RouterLink to="/collections">{{ t('editor.collections.backToList') }}</RouterLink>
     </template>
 
     <template v-else>
       <h2>{{ current.label || current.name }}</h2>
 
       <form class="rename" @submit.prevent="rename">
-        <label>Rename <input v-model="renameValue" type="text" required /></label>
-        <button type="submit">Rename</button>
-        <button type="button" class="remove" @click="remove()">Delete collection</button>
+        <label>{{ t('editor.collections.rename') }} <input v-model="renameValue" type="text" required /></label>
+        <button type="submit">{{ t('editor.collections.rename') }}</button>
+        <button type="button" class="remove" @click="remove()">{{ t('editor.collections.delete') }}</button>
       </form>
       <p v-if="renameError" class="error">{{ renameError }}</p>
 
       <fieldset>
-        <legend>Concepts ({{ current.refs.length }})</legend>
-        <p v-if="current.refs.length === 0" class="hint">No concepts yet — add them below.</p>
+        <legend>{{ t('editor.collections.conceptsLegend', { count: String(current.refs.length) }) }}</legend>
+        <p v-if="current.refs.length === 0" class="hint">{{ t('editor.collections.noRefs') }}</p>
         <table v-else class="ref-table">
           <thead>
-            <tr><th>Register</th><th>Concept</th><th>Term (eng)</th><th>Filter</th><th></th></tr>
+            <tr>
+              <th>{{ t('editor.collections.colRegister') }}</th>
+              <th>{{ t('editor.collections.colConcept') }}</th>
+              <th>{{ t('editor.collections.colTerm') }}</th>
+              <th>{{ t('editor.collections.colFilter') }}</th>
+              <th></th>
+            </tr>
           </thead>
           <tbody>
             <tr v-for="cref in current.refs" :key="conceptRefKey(cref)">
@@ -500,111 +512,107 @@ async function submitBatch(): Promise<void> {
                 <RouterLink :to="`/dataset/${encodeURIComponent(cref.register)}/concept/${encodeURIComponent(cref.uuid)}`">
                   {{ cref.uuid }}
                 </RouterLink>
-                <span v-if="docErrors.get(conceptRefKey(cref))" class="meta"> (not loaded: {{ docErrors.get(conceptRefKey(cref)) }})</span>
+                <span v-if="docErrors.get(conceptRefKey(cref))" class="meta"> {{ t('editor.collections.notLoaded', { message: docErrors.get(conceptRefKey(cref)) ?? '' }) }}</span>
               </td>
               <td>{{ refTerm(cref) || '—' }}</td>
               <td>
-                <span v-if="current.filter && !filterValid" class="meta">filter invalid</span>
-                <span v-else-if="filterMatches(cref) === true" class="match">match</span>
-                <span v-else-if="filterMatches(cref) === false" class="meta">excluded</span>
+                <span v-if="current.filter && !filterValid" class="meta">{{ t('editor.collections.filterInvalid') }}</span>
+                <span v-else-if="filterMatches(cref) === true" class="match">{{ t('editor.collections.match') }}</span>
+                <span v-else-if="filterMatches(cref) === false" class="meta">{{ t('editor.collections.excluded') }}</span>
                 <span v-else>—</span>
               </td>
-              <td><button type="button" class="remove" @click="removeRef(cref)">Remove</button></td>
+              <td><button type="button" class="remove" @click="removeRef(cref)">{{ t('editor.common.remove') }}</button></td>
             </tr>
           </tbody>
         </table>
         <p class="meta">
           <button type="button" :disabled="docsLoading" @click="loadDocs()">
-            {{ docsLoading ? 'Loading…' : 'Load concept docs' }}
+            {{ docsLoading ? t('editor.common.loading') : t('editor.collections.loadDocs') }}
           </button>
-          (needed for the filter badges and the batch preview)
+          {{ t('editor.collections.loadDocsNote') }}
         </p>
       </fieldset>
 
       <fieldset>
-        <legend>Add concepts</legend>
+        <legend>{{ t('editor.collections.addLegend') }}</legend>
         <form class="add" @submit.prevent="addFromPaste">
-          <label>Paste a concept URL (any deployment) — or a bare concept id with the register filled in
-            <input v-model="addPaste" type="text" placeholder="https://…/concept/1.9 or 1.9" />
+          <label>{{ t('editor.collections.pasteLabel') }}
+            <input v-model="addPaste" type="text" :placeholder="t('editor.collections.pastePlaceholder')" />
           </label>
-          <label>Register (for bare ids and the index picker)
-            <input v-model="pickerRegister" type="text" list="known-registers" placeholder="e.g. vim-2012" />
+          <label>{{ t('editor.collections.registerForIds') }}
+            <input v-model="pickerRegister" type="text" list="known-registers" :placeholder="t('editor.collections.registerPlaceholder')" />
           </label>
           <datalist id="known-registers">
             <option v-for="r in knownRegisters" :key="r" :value="r" />
           </datalist>
           <div class="row">
-            <button type="submit">Add ref</button>
+            <button type="submit">{{ t('editor.collections.addRef') }}</button>
             <button type="button" :disabled="indexLoading" @click="loadIndex()">
-              {{ indexLoading ? 'Loading index…' : 'Load register index' }}
+              {{ indexLoading ? t('editor.collections.loadingIndex') : t('editor.collections.loadIndex') }}
             </button>
           </div>
         </form>
         <p v-if="addPasteError" class="error">{{ addPasteError }}</p>
         <p v-if="indexError" class="error">{{ indexError }}</p>
         <template v-if="indexEntries.length > 0">
-          <label class="index-query">Filter the index <input v-model="indexQuery" type="text" placeholder="id or term…" /></label>
+          <label class="index-query">{{ t('editor.collections.filterIndex') }} <input v-model="indexQuery" type="text" :placeholder="t('editor.collections.indexQueryPlaceholder')" /></label>
           <ul class="index-list">
             <li v-for="entry in filteredIndex" :key="entry.id">
               <span>{{ entry.id }} — {{ entry.term }}</span>
-              <button type="button" @click="addFromIndex(entry.id)">Add</button>
+              <button type="button" @click="addFromIndex(entry.id)">{{ t('editor.collections.add') }}</button>
             </li>
           </ul>
-          <p v-if="indexTruncated > 0" class="meta">{{ indexTruncated }} more rows hidden — narrow the filter.</p>
+          <p v-if="indexTruncated > 0" class="meta">{{ t('editor.collections.indexTruncated', { count: String(indexTruncated) }) }}</p>
         </template>
       </fieldset>
 
       <fieldset>
-        <legend>Filter expression (optional — narrows the batch)</legend>
+        <legend>{{ t('editor.collections.filterLegend') }}</legend>
         <form class="filter" @submit.prevent="applyFilter">
-          <label>Expression
-            <input v-model="filterDraft" type="text" placeholder="e.g. entryStatus == retired" />
+          <label>{{ t('editor.collections.expression') }}
+            <input v-model="filterDraft" type="text" :placeholder="t('editor.collections.filterPlaceholder')" />
           </label>
-          <p class="meta">
-            Grammar: <code>field op value</code> with op <code>==</code>, <code>!=</code>, <code>startsWith</code>.
-            Fields: identifier, term, entryStatus, languageCode, classification, domain, reviewStatus, or any literal
-            wire path (<code>gl:localizedConcept.eng.gl:entryStatus</code>, array indices like <code>gl:domain.0.gl:conceptId</code>).
-          </p>
-          <button type="submit">Apply filter</button>
+          <p class="meta">{{ t('editor.collections.grammarNote') }}</p>
+          <button type="submit">{{ t('editor.collections.applyFilter') }}</button>
         </form>
         <p v-if="filterError" class="error">{{ filterError }}</p>
         <p v-else-if="current.filter" class="meta">
-          Active filter: <code>{{ current.filter }}</code>
+          {{ t('editor.collections.activeFilter') }} <code>{{ current.filter }}</code>
         </p>
       </fieldset>
 
       <fieldset class="batch">
-        <legend>Batch operations — one proposal draft per register</legend>
-        <p v-if="batchRegisters.length === 0" class="hint">Add concepts first.</p>
+        <legend>{{ t('editor.collections.batchLegend') }}</legend>
+        <p v-if="batchRegisters.length === 0" class="hint">{{ t('editor.collections.addFirst') }}</p>
         <form v-else class="batch-form" @submit.prevent="runPreview">
-          <label>Register
+          <label>{{ t('editor.collections.colRegister') }}
             <select v-model="batchRegister">
               <option v-for="r in batchRegisters" :key="r" :value="r">{{ r }}</option>
             </select>
           </label>
-          <label>Transform
+          <label>{{ t('editor.collections.transform') }}
             <select v-model="transformKind">
-              <option v-for="t in TRANSFORM_KINDS" :key="t.kind" :value="t.kind">{{ t.label }}</option>
+              <option v-for="tk in TRANSFORM_KINDS" :key="tk.kind" :value="tk.kind">{{ t(tk.labelKey) }}</option>
             </select>
           </label>
-          <label v-if="transformKind === 'setEntryStatus'">Entry status
+          <label v-if="transformKind === 'setEntryStatus'">{{ t('editor.collections.entryStatus') }}
             <select v-model="statusValue">
               <option v-for="s in ENTRY_STATUSES" :key="s" :value="s">{{ s }}</option>
             </select>
           </label>
-          <label v-else-if="transformKind === 'addNote'">Note content
+          <label v-else-if="transformKind === 'addNote'">{{ t('editor.collections.noteContent') }}
             <textarea v-model="noteContent" rows="3"></textarea>
           </label>
           <template v-else>
-            <label>Field
+            <label>{{ t('editor.collections.field') }}
               <select v-model="fieldPath">
                 <option v-for="p in BATCH_FIELD_PATHS" :key="p" :value="p">{{ p }}</option>
               </select>
             </label>
-            <label>Value <input v-model="fieldValue" type="text" /></label>
+            <label>{{ t('editor.collections.value') }} <input v-model="fieldValue" type="text" /></label>
           </template>
           <div class="row">
-            <button type="submit">Preview changes</button>
+            <button type="submit">{{ t('editor.collections.previewChanges') }}</button>
           </div>
         </form>
         <p v-if="batchError" class="error">{{ batchError }}</p>
@@ -612,12 +620,15 @@ async function submitBatch(): Promise<void> {
         <template v-if="preview">
           <div class="preview">
             <p>
-              <strong>{{ preview.summary.total }}</strong> change(s) over
-              <strong>{{ preview.summary.concepts }}</strong> concept(s) — {{ preview.result.summary }} on
-              <strong>{{ batchRegister }}</strong>.
+              {{ t('editor.collections.previewSummary', { changes: String(preview.summary.total), concepts: String(preview.summary.concepts), summary: preview.result.summary, register: batchRegister }) }}
             </p>
             <table v-if="preview.summary.perField.length > 0" class="summary-table">
-              <thead><tr><th>Field</th><th>Concepts touched</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>{{ t('editor.detail.colField') }}</th>
+                  <th>{{ t('editor.collections.colConceptsTouched') }}</th>
+                </tr>
+              </thead>
               <tbody>
                 <tr v-for="row in preview.summary.perField" :key="row.field">
                   <td>{{ row.field }}</td>
@@ -625,9 +636,9 @@ async function submitBatch(): Promise<void> {
                 </tr>
               </tbody>
             </table>
-            <p v-else class="hint">No per-field changes detected.</p>
+            <p v-else class="hint">{{ t('editor.collections.noPerField') }}</p>
             <div v-if="preview.result.skipped.length > 0">
-              <p class="meta">Skipped ({{ preview.result.skipped.length }}):</p>
+              <p class="meta">{{ t('editor.collections.skipped', { count: String(preview.result.skipped.length) }) }}</p>
               <ul class="skipped">
                 <li v-for="s in preview.result.skipped" :key="conceptRefKey({ uuid: s.uuid, register: s.register })">
                   {{ s.register }}/{{ s.uuid }} — {{ s.reason }}
@@ -635,21 +646,17 @@ async function submitBatch(): Promise<void> {
               </ul>
             </div>
             <form class="submit" @submit.prevent="submitBatch">
-              <label>Requester <input v-model="requester" type="text" required placeholder="your identity (e.g. name &lt;email&gt;)" /></label>
-              <p class="meta">Title: <code>{{ proposalTitle }}</code></p>
+              <label>{{ t('editor.common.requester') }} <input v-model="requester" type="text" required :placeholder="t('editor.common.requesterPlaceholder')" /></label>
+              <p class="meta">{{ t('editor.collections.titleIs') }} <code>{{ proposalTitle }}</code></p>
               <button type="submit" :disabled="submitting || preview.result.changes.length === 0">
-                {{ submitting ? 'Submitting…' : `Submit proposal draft (${preview.result.changes.length} changes)` }}
+                {{ submitting ? t('editor.common.submitting') : t('editor.collections.submitDraft', { count: String(preview.result.changes.length) }) }}
               </button>
             </form>
           </div>
         </template>
       </fieldset>
 
-      <p class="fine-print">
-        Fine print: the structured <code>data</code> payload's translation into dataset YAML files is a
-        server-side follow-up slice — the proposal stores the payload; nothing writes dataset files today.
-        Collections live only in this browser.
-      </p>
+      <p class="fine-print">{{ t('editor.collections.finePrint') }}</p>
     </template>
   </section>
 </template>
@@ -664,7 +671,7 @@ label { display: grid; gap: 0.2rem; }
 .row { display: flex; gap: 0.6rem; }
 .collection-table, .ref-table, .summary-table { width: 100%; border-collapse: collapse; margin: 0.6rem 0; }
 .collection-table th, .collection-table td, .ref-table th, .ref-table td, .summary-table th, .summary-table td {
-  text-align: left; padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--border-color, #ddd);
+  text-align: start; padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--border-color, #ddd);
 }
 fieldset { border: 1px solid var(--border-color, #ddd); border-radius: 6px; margin: 1rem 0; padding: 0.8rem; }
 legend { font-weight: 600; padding: 0 0.4rem; }

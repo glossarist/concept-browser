@@ -2,6 +2,9 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { createProposalDraft, ProblemError } from '../../lib/editor/proposals-api'
+import { useI18n } from '../../i18n'
+
+const { t, dir } = useI18n()
 
 const router = useRouter()
 const registers = ref<string[]>([])
@@ -27,14 +30,14 @@ async function submit() {
   try {
     parsedChanges = JSON.parse(changes.value)
   } catch {
-    error.value = 'Changes must be valid JSON.'
+    error.value = t('editor.new.invalidJson')
     return
   }
   try {
     created.value = await createProposalDraft({ register: register.value, title: title.value, requester: requester.value, changes: parsedChanges })
   } catch (e) {
     if (e instanceof ProblemError && e.status === 401) {
-      error.value = `${e.message} — editor identity arrives with the OAuth role binding (owner-gated); drafts can be created via the API once bound.`
+      error.value = t('editor.edit.identityNote', { message: e.message })
     } else {
       error.value = (e as Error).message
     }
@@ -43,29 +46,27 @@ async function submit() {
 </script>
 
 <template>
-  <section class="proposal-new">
-    <h1>New proposal</h1>
-    <p class="hint">
-      A proposal is a change request against a register's dataset repository. Submitting moves it
-      to the control body's review queue (FERIN register procedure).
-    </p>
+  <section class="proposal-new" :dir="dir">
+    <h1>{{ t('editor.new.title') }}</h1>
+    <p class="hint">{{ t('editor.new.hint') }}</p>
     <form @submit.prevent="submit">
-      <label>Register
+      <label>{{ t('editor.new.register') }}
         <select v-model="register" required>
           <option v-for="r in registers" :key="r" :value="r">{{ r }}</option>
         </select>
       </label>
-      <label>Title <input v-model="title" type="text" required /></label>
-      <label>Requester <input v-model="requester" type="text" required placeholder="your identity (e.g. name &lt;email&gt;)" /></label>
-      <label>Changes (JSON array of {op, uuid, path?})
-        <textarea v-model="changes" rows="8" required
-          placeholder='[{"op":"update","uuid":"1.1","path":"concepts/1.1.yaml","content":"---\n…"}]'></textarea>
+      <label>{{ t('editor.new.docTitle') }} <input v-model="title" type="text" required /></label>
+      <label>{{ t('editor.common.requester') }} <input v-model="requester" type="text" required :placeholder="t('editor.common.requesterPlaceholder')" /></label>
+      <label>{{ t('editor.new.changes') }}
+        <textarea v-model="changes" rows="8" required :placeholder="t('editor.new.changesPlaceholder')"></textarea>
       </label>
-      <button type="submit">Create draft</button>
+      <button type="submit">{{ t('editor.new.createDraft') }}</button>
     </form>
     <p v-if="error" class="error">{{ error }}</p>
     <p v-else-if="created" class="ok">
-      Draft <RouterLink :to="`/proposals/${created.id}`">{{ created.id }}</RouterLink> created ({{ created.state }}).
+      {{ t('editor.new.draft') }}
+      <RouterLink :to="`/proposals/${created.id}`">{{ created.id }}</RouterLink>
+      {{ t('editor.common.created') }} ({{ created.state }}).
     </p>
   </section>
 </template>

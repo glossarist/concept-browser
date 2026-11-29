@@ -1,4 +1,4 @@
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { DEFAULT_LANG } from '../utils/lang';
 
 // Auto-discover all locale YAML files — adding a new .yml file is all that's needed
@@ -19,6 +19,16 @@ const stored = typeof localStorage !== 'undefined'
   ? (localStorage.getItem('ui-lang') || DEFAULT_LANG)
   : DEFAULT_LANG;
 const locale = ref(stored);
+
+/**
+ * Locales whose script reads right-to-left. Subset of glossarist's
+ * LANG_CODES (glossarist-ruby `lib/glossarist.rb`); add a code here when a
+ * RTL locale joins the matrix.
+ */
+export const RTL_LOCALES: ReadonlySet<string> = new Set(['ara']);
+
+/** Text direction for the active locale — bind as `:dir` on a view root. */
+export const dir = computed<'ltr' | 'rtl'>(() => (RTL_LOCALES.has(locale.value) ? 'rtl' : 'ltr'));
 
 export { locale };
 
@@ -47,5 +57,5 @@ export function useI18n() {
     }
   }
 
-  return { locale, t, setLocale, initLocale, availableLocales };
+  return { locale, t, setLocale, initLocale, availableLocales, dir };
 }

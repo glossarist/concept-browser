@@ -109,6 +109,11 @@ export const routes: RouteRecordRaw[] = [
     props: true,
   },
   {
+    path: '/editor/help',
+    name: 'editor-help',
+    component: () => import('../views/editor/EditorHelpView.vue'),
+  },
+  {
     path: '/ontology/class/:classId',
     name: 'ontology-class',
     component: () => import('../views/OntologySchemaView.vue'),

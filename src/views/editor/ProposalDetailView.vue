@@ -11,6 +11,11 @@ import { diffProposalChange, type ProposalChangeDiff } from '../../lib/editor/pr
 import { GL } from '../../adapters/wire-keys'
 import type { JsonLdConcept, JsonLdLocalizedConcept } from '../../adapters/jsonld-types'
 import { getFactory } from '../../adapters/factory'
+import { useI18n } from '../../i18n'
+import { renderContent } from '../../utils/content-renderer'
+import { vMath } from '../../directives/v-math'
+
+const { t, dir } = useI18n()
 
 const route = useRoute()
 const proposal = ref<Proposal | null>(null)
@@ -37,7 +42,7 @@ async function loadChangeReview(review: ChangeReview): Promise<void> {
     if (!res.ok) {
       // Current concept absent — the whole change reads as an addition.
       review.diff = diffProposalChange(review.change, null)
-      review.note = 'new concept (add) — nothing to compare against yet'
+      review.note = t('editor.detail.newConceptNote')
       return
     }
     const json = (await res.json()) as JsonLdConcept
@@ -47,7 +52,7 @@ async function loadChangeReview(review: ChangeReview): Promise<void> {
     const current = json[GL.LOCALIZED_CONCEPT]?.[lang] ?? null
     review.diff = diffProposalChange(review.change, current)
   } catch (e) {
-    review.note = `could not load the current localization (${(e as Error).message})`
+    review.note = t('editor.detail.loadFailedNote', { message: (e as Error).message })
   } finally {
     review.loading = false
   }
@@ -69,45 +74,52 @@ onMounted(async () => {
 </script>
 
 <template>
-  <section class="proposal-detail">
+  <section class="proposal-detail" :dir="dir">
     <p v-if="error" class="error">{{ error }}</p>
     <template v-else-if="proposal">
       <h1>{{ proposal.title }}</h1>
       <p class="meta">
-        <RouterLink to="/proposals">← all proposals</RouterLink>
-        · register <strong>{{ proposal.register }}</strong>
-        · state <strong>{{ proposal.state }}</strong>
-        <a v-if="proposal.prUrl" :href="proposal.prUrl">· pull request ↗</a>
+        <RouterLink to="/proposals">{{ t('editor.detail.backLink') }}</RouterLink>
+        · {{ t('editor.detail.register') }} <strong>{{ proposal.register }}</strong>
+        · {{ t('editor.detail.state') }} <strong>{{ proposal.state }}</strong>
+        <a v-if="proposal.prUrl" :href="proposal.prUrl">{{ t('editor.detail.prLink') }}</a>
       </p>
-      <h2>Event log</h2>
+      <h2>{{ t('editor.detail.eventLog') }}</h2>
       <ol class="events">
         <li v-for="(e, i) in events" :key="i">
           <span class="at">{{ e.at }}</span>
           <span class="state">{{ e.state }}</span>
-          <span v-if="e.actor" class="actor">by {{ e.actor }}</span>
+          <span v-if="e.actor" class="actor">{{ t('editor.detail.by', { actor: e.actor }) }}</span>
           <span v-if="e.note" class="note">{{ e.note }}</span>
         </li>
       </ol>
 
-      <h2>Proposed changes</h2>
-      <p v-if="changeReviews.length === 0" class="hint">This proposal carries no changes.</p>
+      <h2>{{ t('editor.detail.proposedChanges') }}</h2>
+      <p v-if="changeReviews.length === 0" class="hint">{{ t('editor.detail.noChanges') }}</p>
       <div v-for="(r, i) in changeReviews" :key="i" class="change">
         <h3><code>{{ r.change.uuid }}</code> <span class="op">{{ r.change.op }}</span></h3>
-        <p v-if="r.loading" class="hint">Loading current localization…</p>
+        <p v-if="r.loading" class="hint">{{ t('editor.detail.loadingCurrent') }}</p>
         <p v-else-if="r.note" class="note">{{ r.note }}</p>
         <p v-else-if="r.diff && r.diff.entries.length === 0" class="hint">
-          No field-level differences against the current localization.
+          {{ t('editor.detail.noDiffs') }}
         </p>
-        <table v-else-if="r.diff" class="diff">
+        <!-- Before/After render through the shared content pipeline so math,
+             tables, and lists read exactly as on the concept pages. -->
+        <table v-else-if="r.diff" class="diff" v-math>
           <thead>
-            <tr><th>Field</th><th>Kind</th><th>Before</th><th>After</th></tr>
+            <tr>
+              <th>{{ t('editor.detail.colField') }}</th>
+              <th>{{ t('editor.detail.colKind') }}</th>
+              <th>{{ t('editor.detail.colBefore') }}</th>
+              <th>{{ t('editor.detail.colAfter') }}</th>
+            </tr>
           </thead>
           <tbody>
             <tr v-for="(entry, j) in r.diff.entries" :key="j" :class="['entry', entry.kind]">
               <td class="field"><code>{{ entry.field }}</code></td>
               <td><span :class="['badge', entry.kind]">{{ entry.kind }}</span></td>
-              <td class="value">{{ entry.before }}</td>
-              <td class="value">{{ entry.after }}</td>
+              <td class="value" v-html="renderContent(entry.before)"></td>
+              <td class="value" v-html="renderContent(entry.after)"></td>
             </tr>
           </tbody>
         </table>
