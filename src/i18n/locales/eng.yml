@@ -271,6 +271,36 @@ dataset.retry: Retry
 dataset.backToHome: Back to home
 dataset.download: Download
 
+# Edition diff view (ROADMAP 2.7 P1). English-only by design: the i18n
+# fallback resolves these to English in every other locale (see the
+# editor-i18n fallback tests); the locale matrix gate covers editor.* keys.
+editionDiff.breadcrumb: Edition diff
+editionDiff.loading: Loading editions…
+editionDiff.failedToLoad: Failed to load the edition comparison
+editionDiff.heading: "Edition diff: {from} → {to}"
+editionDiff.fromNotDeployedTitle: Earlier edition not available
+editionDiff.fromNotDeployed: "The {edition} edition is not deployed in this browser build — comparing editions needs both sides' static data."
+editionDiff.noLineage: This dataset does not model edition supersession.
+editionDiff.noLineageNote: "No lineage data was found for either edition (data/{register}/lineage.json). Concept-level supersession edges are staged on the server and reach the static data with glossarist-server#39."
+editionDiff.pairsHeading: "Paired concepts ({count})"
+editionDiff.noResolvablePairs: No lineage edge resolves against these two editions' concept sets.
+editionDiff.pairMissingFrom: "The from-side concept of this edge is not present in {edition} — the pair cannot be diffed yet."
+editionDiff.pairMissingTo: "The to-side concept of this edge is not present in {edition} — the pair cannot be diffed yet."
+editionDiff.addedLanguage: language added in this edition
+editionDiff.noFieldChanges: No managed-field changes (designations, definitions, notes, examples, entry status).
+editionDiff.colField: Field
+editionDiff.colKind: Change
+editionDiff.colFrom: In {edition}
+editionDiff.noteLabel: Note
+editionDiff.droppedRows: "{count} malformed lineage row(s) ignored."
+editionDiff.otherEdges: "{count} lineage edge(s) did not resolve against these two editions' concept sets (other edition pairs) and are excluded."
+editionDiff.indexIncomplete: An edition's index loaded partially — unmatched counts may under-report.
+editionDiff.unmatchedHeading: Unmatched concepts
+editionDiff.unmatchedNote: Concepts present in one edition with no lineage edge — coverage is partial until the staged supersession edges land.
+editionDiff.unmatchedSide: "Only in {edition} ({count})"
+editionDiff.unmatchedNone: None — every concept on this side carries a lineage edge.
+editionDiff.unmatchedTruncated: "Showing the first {shown} of {total}."
+
 # Statistics view
 stats.title: Statistics
 stats.summary: "{count} concepts across {langCount} languages."
