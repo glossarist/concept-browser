@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { createProposalDraft, ProblemError } from '../../lib/editor/proposals-api'
 import {
   DESIGNATION_TYPES,
+  isDirty,
   normalizeLocalization,
   NORMATIVE_STATUSES,
   primaryTerm,
@@ -47,15 +49,73 @@ const languages = computed(() => availableTranslationLanguages(conceptWire.value
 const completeness = computed(() => (isTranslation.value ? translationState(conceptWire.value, selectedLang.value) : null))
 const outdatedFlags = computed(() => (isTranslation.value ? outdatedAgainst(engWire.value, targetWire.value) : null))
 
+// Dirty guard (#47 polish): the LAST-LOADED form snapshot — the managed
+// projection of the localization as loaded. Unsaved edits are any
+// managed-field divergence from it (isDirty on concept-form.ts).
+const EMPTY_FORM: LocalizationForm = { designations: [], definitions: [], notes: [], examples: [] }
+const snapshotForm = ref<LocalizationForm>(EMPTY_FORM)
+function rebaseline(): void {
+  // Plain-data deep clone: the snapshot must not alias the live form.
+  snapshotForm.value = JSON.parse(JSON.stringify(form.value)) as LocalizationForm
+}
+const dirty = computed(() => isDirty(snapshotForm.value, form.value))
+
+// Pending, NOT-YET-APPLIED transitions the guard is holding: a language
+// switch (select vetoed) or an in-app route leave (navigation blocked).
+const pendingLang = ref<string | null>(null)
+const pendingLeave = ref<string | null>(null)
+let leaveAllowed = false
+
+function onLangChange(event: Event): void {
+  const select = event.target as HTMLSelectElement
+  const lang = select.value
+  if (!dirty.value || lang === selectedLang.value) {
+    selectedLang.value = lang
+    return
+  }
+  // Veto: keep the select on the current language while the inline
+  // confirm row asks whether the edits may be discarded.
+  select.value = selectedLang.value
+  pendingLang.value = lang
+}
+function confirmSwitch(): void {
+  const lang = pendingLang.value
+  pendingLang.value = null
+  if (lang) selectedLang.value = lang
+}
+function staySwitch(): void {
+  pendingLang.value = null
+}
+
+const router = useRouter()
+onBeforeRouteLeave((to) => {
+  if (leaveAllowed || !dirty.value) return true
+  pendingLeave.value = to.fullPath
+  return false
+})
+async function confirmLeave(): Promise<void> {
+  const target = pendingLeave.value
+  pendingLeave.value = null
+  if (target) {
+    leaveAllowed = true
+    await router.push(target)
+  }
+}
+function stayLeave(): void {
+  pendingLeave.value = null
+}
+
 const term = computed(() => primaryTerm(form.value))
 const actionLabel = computed(() => (isTranslation.value ? `${selectedLang.value} translation edit` : 'editor edit'))
 const proposalTitle = computed(() =>
   term.value ? `${props.conceptId}: ${term.value} (${actionLabel.value})` : `${props.conceptId} (${actionLabel.value})`)
 
 watch(selectedLang, (lang) => {
-  // Language switches re-load the form from that localization; unsaved
-  // edits to the previous language are discarded.
+  // Language switches re-load the form from that localization; the
+  // snapshot rebaselines so only edits made AFTER the switch count as
+  // unsaved.
   form.value = normalizeLocalization(conceptWire.value?.[GL.LOCALIZED_CONCEPT]?.[lang] ?? null)
+  rebaseline()
   error.value = ''
   created.value = null
 })
@@ -82,6 +142,7 @@ onMounted(async () => {
     conceptWire.value = json
     engWire.value = eng
     form.value = normalizeLocalization(eng)
+    rebaseline()
     // Manifest languages extend the selector with declare-but-untranslated
     // languages; the manifest is optional — wire keys alone suffice.
     try {
@@ -153,6 +214,9 @@ async function submit(): Promise<void> {
       requester: requester.value,
       changes: [change],
     })
+    // Submitted edits are no longer unsaved: rebaseline so the guard
+    // only fires on edits made after the submission.
+    rebaseline()
   } catch (e) {
     if (e instanceof ProblemError && e.status === 401) {
       error.value = t('editor.edit.identityNote', { message: e.message })
@@ -170,7 +234,9 @@ async function submit(): Promise<void> {
     <h1>{{ t('editor.edit.title', { id: conceptId }) }}</h1>
     <p class="hint">
       {{ t('editor.edit.editsThe') }}
-      <select v-model="selectedLang" class="lang-select" :aria-label="t('editor.edit.langToEdit')">
+      <!-- :value + @change (not v-model): the guard must be able to
+           VETO the switch before it reaches the form model. -->
+      <select :value="selectedLang" class="lang-select" :aria-label="t('editor.edit.langToEdit')" @change="onLangChange">
         <option v-for="lang in languages" :key="lang" :value="lang">{{ lang }}</option>
       </select>
       {{ t('editor.edit.localizationOf') }}
@@ -186,6 +252,20 @@ async function submit(): Promise<void> {
     <p v-else-if="loadError" class="error">{{ loadError }}</p>
 
     <template v-else>
+      <!-- Inline dirty-guard confirm rows (#47 polish): shown when a
+           language switch or a route leave is being held because the
+           form carries unsaved edits. -->
+      <p v-if="pendingLang" class="dirty-confirm" role="alert">
+        {{ t('editor.edit.dirtySwitchConfirm', { lang: pendingLang }) }}
+        <button type="button" class="discard" @click="confirmSwitch">{{ t('editor.edit.dirtyDiscard') }}</button>
+        <button type="button" @click="staySwitch">{{ t('editor.edit.dirtyStay') }}</button>
+      </p>
+      <p v-else-if="pendingLeave" class="dirty-confirm" role="alert">
+        {{ t('editor.edit.dirtyLeaveConfirm') }}
+        <button type="button" class="discard" @click="confirmLeave">{{ t('editor.edit.dirtyDiscard') }}</button>
+        <button type="button" @click="stayLeave">{{ t('editor.edit.dirtyStay') }}</button>
+      </p>
+
       <form @submit.prevent="submit">
         <fieldset v-if="isTranslation && completeness" class="translation-status">
           <legend>{{ t('editor.edit.translationStatus', { lang: selectedLang }) }}</legend>
@@ -289,6 +369,8 @@ form { display: grid; gap: 0.8rem; }
 .outdated .outdated { color: var(--negative-fg, #a11); }
 .error { color: var(--negative-fg, #a11); }
 .ok { color: var(--positive-fg, #171); }
+.dirty-confirm { border: 1px solid var(--warning-fg, #b80); border-radius: 6px; background: var(--warning-bg, #fdf3d7); color: var(--warning-fg, #7a5b00); padding: 0.6rem 0.8rem; margin: 0.8rem 0; display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+.dirty-confirm .discard { color: var(--negative-fg, #a11); }
 .fine-print { color: var(--muted-fg, #666); font-size: 0.85rem; border-top: 1px solid var(--border-color, #ddd); padding-top: 0.6rem; margin-top: 1rem; }
 .remove { color: var(--negative-fg, #a11); }
 </style>
