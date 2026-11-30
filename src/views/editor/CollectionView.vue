@@ -28,6 +28,7 @@ import {
   type ConceptRef,
 } from '../../lib/editor/collections'
 import { createProposalDraft, ProblemError } from '../../lib/editor/proposals-api'
+import { RELATIONSHIP_TYPES, SOURCE_STATUSES } from '../../lib/editor/concept-form'
 import { useI18n } from '../../i18n'
 import taxonomyData from '../../data/taxonomies.json'
 
@@ -48,6 +49,8 @@ const TRANSFORM_KINDS = [
   { kind: 'setEntryStatus', labelKey: 'editor.collections.transform.setEntryStatus' },
   { kind: 'addNote', labelKey: 'editor.collections.transform.addNote' },
   { kind: 'setField', labelKey: 'editor.collections.transform.setField' },
+  { kind: 'setSourceStatus', labelKey: 'editor.collections.transform.setSourceStatus' },
+  { kind: 'setRelationType', labelKey: 'editor.collections.transform.setRelationType' },
 ] as const
 
 const collections = ref<Collection[]>([])
@@ -352,6 +355,8 @@ const statusValue = ref(ENTRY_STATUSES[0] ?? 'valid')
 const noteContent = ref('')
 const fieldPath = ref('entryStatus')
 const fieldValue = ref('')
+const sourceStatusValue = ref(SOURCE_STATUSES[0]?.type ?? 'identical')
+const relationTypeValue = ref(RELATIONSHIP_TYPES[0]?.type ?? 'related_concept')
 const preview = ref<{ result: BatchResult; summary: ChangeSummary } | null>(null)
 const requester = ref('')
 const submitting = ref(false)
@@ -374,6 +379,10 @@ const batchTransform = computed<BatchTransform>(() => {
       return { kind: 'addNote', content: noteContent.value }
     case 'setField':
       return { kind: 'setField', path: fieldPath.value, value: fieldValue.value }
+    case 'setSourceStatus':
+      return { kind: 'setSourceStatus', value: sourceStatusValue.value }
+    case 'setRelationType':
+      return { kind: 'setRelationType', value: relationTypeValue.value }
     default:
       return { kind: 'setEntryStatus', value: statusValue.value }
   }
@@ -598,6 +607,16 @@ async function submitBatch(): Promise<void> {
           <label v-if="transformKind === 'setEntryStatus'">{{ t('editor.collections.entryStatus') }}
             <select v-model="statusValue">
               <option v-for="s in ENTRY_STATUSES" :key="s" :value="s">{{ s }}</option>
+            </select>
+          </label>
+          <label v-else-if="transformKind === 'setSourceStatus'">{{ t('editor.collections.sourceStatus') }}
+            <select v-model="sourceStatusValue">
+              <option v-for="s in SOURCE_STATUSES" :key="s.type" :value="s.type">{{ s.label }}</option>
+            </select>
+          </label>
+          <label v-else-if="transformKind === 'setRelationType'">{{ t('editor.collections.relationType') }}
+            <select v-model="relationTypeValue">
+              <option v-for="rt in RELATIONSHIP_TYPES" :key="rt.type" :value="rt.type">{{ rt.label }}</option>
             </select>
           </label>
           <label v-else-if="transformKind === 'addNote'">{{ t('editor.collections.noteContent') }}

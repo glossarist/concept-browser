@@ -20,10 +20,11 @@
  * `@type`, and anything the form does not model — survives untouched by
  * construction. Within a managed collection, entries are paired by
  * position: an edited entry keeps its original siblings' fields (e.g.
- * `gl:grammarInfo` on a designation, `gl:sourceStatus` on a source,
- * `gl:citation` on a relation); new entries are emitted fresh, and
- * optional scalar fields that are empty AND absent in the original are
- * not invented (`gl:link`, `gl:modification`, `gl:locality`, `gl:target`).
+ * `gl:grammarInfo` on a designation, `gl:id` on a source, `gl:citation`
+ * on a relation); new entries are emitted fresh, and optional scalar
+ * fields that are empty AND absent in the original are not invented
+ * (`gl:link`, `gl:modification`, `gl:locality`, `gl:target`,
+ * `gl:sourceStatus`).
  *
  * The glossarist npm model classes are not used here: they round-trip
  * the native snake_case shape and would drop the gl:-prefixed fields
@@ -74,6 +75,37 @@ export const RELATIONSHIP_TYPES: { type: string; label: string }[] = Object.entr
   taxonomies.relationshipType?.concepts ?? {},
 ).map(([id, concept]) => ({ type: id, label: concept.prefLabel ?? id }));
 
+/** Select options for the source status field (from the taxonomy SSOT's 12 source statuses). */
+export const SOURCE_STATUSES: { type: string; label: string }[] = Object.entries(
+  taxonomies.sourceStatus?.concepts ?? {},
+).map(([id, concept]) => ({ type: id, label: concept.prefLabel ?? id }));
+
+/**
+ * Whether `value` is one of a select's option values — string options
+ * (NORMATIVE_STATUSES) or `{type}` options (the labeled taxonomy
+ * lists). The empty string matches nothing by construction; the view's
+ * fallback gate (needsFallback) decides that an unset optional field is
+ * "absent", not "outside the taxonomy".
+ */
+export function inSelectOptions(
+  options: readonly (string | { type: string })[],
+  value: string,
+): boolean {
+  return options.some((option) => (typeof option === 'string' ? option : option.type) === value);
+}
+
+/**
+ * The edit form's free-text fallback gate: a NON-EMPTY value outside its
+ * taxonomy. An empty value is an unset optional field — the select
+ * renders blank for it by design, and no fallback input is shown.
+ */
+export function needsFallback(
+  options: readonly (string | { type: string })[],
+  value: string,
+): boolean {
+  return value !== '' && !inSelectOptions(options, value);
+}
+
 export interface DesignationForm {
   term: string;
   normativeStatus: string;
@@ -89,6 +121,8 @@ export interface ContentForm {
 export interface SourceForm {
   /** Wire gl:sourceType (taxonomy: authoritative | lineage). */
   type: string;
+  /** Wire gl:sourceStatus (taxonomy: 12 source statuses; '' = unset). */
+  status: string;
   /** Wire gl:origin.gl:ref.gl:source — the citation string, e.g. 'OIML V 2:1993'. */
   source: string;
   /** Wire gl:origin.gl:locality.gl:referenceFrom. */
@@ -167,6 +201,7 @@ export function normalizeLocalization(
       const origin = originOf(s);
       return {
         type: asString(s?.[GL.SOURCE_TYPE]),
+        status: asString(s?.[GL.SOURCE_STATUS]),
         source: refSourceOf(origin),
         clause: asString(asRecord(origin?.[GL.LOCALITY])?.[GL.REFERENCE_FROM]),
         link: asString(origin?.[GL.LINK]),
@@ -196,6 +231,18 @@ export function relationForms(entries: JsonLdRelated[] | null | undefined): Rela
 
 /** Wire content entry; the emitter tags every content entry with a JSON-LD @type. */
 type ContentDoc = JsonLdContent & { '@type'?: string };
+
+/**
+ * Whether a payload is a WHOLE CONCEPT DOC (carries `gl:localizedConcept`)
+ * rather than a bare localization — the two shapes proposal changes
+ * carry (translate.ts's contract). Relations live only on the concept
+ * shape, so relation-aware consumers gate on this.
+ */
+export function isConceptDoc(value: unknown): value is JsonLdConcept {
+  if (value == null || typeof value !== 'object') return false;
+  const localized = (value as Record<string, unknown>)[GL.LOCALIZED_CONCEPT];
+  return localized != null && typeof localized === 'object';
+}
 
 function mergeContentForms(
   original: JsonLdContent[] | undefined,
@@ -243,6 +290,9 @@ function mergeSourceForms(original: JsonLdSource[] | undefined, forms: SourceFor
     const origOrigin = asRecord(orig?.[GL.ORIGIN]);
     const doc: Record<string, unknown> = orig ? { ...orig } : { [GL.TYPE]: 'gl:ConceptSource' };
     doc[GL.SOURCE_TYPE] = form.type;
+    // The source status: managed but optional — setOptionalScalar keeps an
+    // absent key absent on fresh/pristine entries and lands explicit clears.
+    setOptionalScalar(doc, GL.SOURCE_STATUS, orig, form.status);
     // The origin citation: managed down to ref.gl:source / locality.gl:referenceFrom /
     // gl:link; every other origin field survives the positional pairing.
     const origin: Record<string, unknown> = origOrigin

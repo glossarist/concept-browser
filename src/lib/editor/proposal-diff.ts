@@ -52,6 +52,7 @@ import type {
 } from '../../adapters/jsonld-types';
 import {
   formsEqual,
+  isConceptDoc,
   normalizeLocalization,
   relationForms,
   type ContentForm,
@@ -97,7 +98,7 @@ const SCALAR_FIELDS = [
 ] as const;
 
 const DESIGNATION_SUBFIELDS = ['term', 'normativeStatus', 'type'] as const;
-const SOURCE_SUBFIELDS = ['type', 'source', 'clause', 'link', 'modification'] as const;
+const SOURCE_SUBFIELDS = ['type', 'status', 'source', 'clause', 'link', 'modification'] as const;
 const RELATION_SUBFIELDS = ['type', 'source', 'id', 'target'] as const;
 
 /** Identity of a projected form item — the canonical whole-item JSON (fixed key order from normalizeLocalization). */
@@ -141,6 +142,7 @@ function renderSource(value: unknown): string {
   const s = value as SourceForm;
   const bits: string[] = [];
   if (s.type) bits.push(`[${s.type}]`);
+  if (s.status) bits.push(`(${s.status})`);
   let ref = s.source || '(no source)';
   if (s.clause) ref += `, ${s.clause}`;
   bits.push(ref);
@@ -195,12 +197,6 @@ interface CollectionSpec {
 // ---------------------------------------------------------------------------
 // Payload-side resolution: localization-shaped vs concept-doc-shaped data
 // ---------------------------------------------------------------------------
-
-function isConceptDoc(value: unknown): value is JsonLdConcept {
-  if (value == null || typeof value !== 'object') return false;
-  const localized = (value as Record<string, unknown>)[GL.LOCALIZED_CONCEPT];
-  return localized != null && typeof localized === 'object';
-}
 
 /**
  * The localization a concept-doc payload actually edited: the first

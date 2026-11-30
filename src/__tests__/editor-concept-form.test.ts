@@ -1,19 +1,25 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createRouter, createMemoryHistory, type RouteRecordRaw } from 'vue-router'
 import {
   applyLocalization,
   applyRelations,
   DESIGNATION_TYPES,
   formsEqual,
+  inSelectOptions,
   isDirty,
   normalizeLocalization,
   normalizeRelations,
+  needsFallback,
   NORMATIVE_STATUSES,
   primaryTerm,
   RELATIONSHIP_TYPES,
+  SOURCE_STATUSES,
   SOURCE_TYPES,
   type LocalizationForm,
 } from '../lib/editor/concept-form'
 import type { JsonLdConcept, JsonLdLocalizedConcept } from '../adapters/jsonld-types'
+import ConceptEditView from '../views/editor/ConceptEditView.vue'
 
 /**
  * Real fixture: the English localization of vim-2012 concept 1.1 ("quantity"),
@@ -210,13 +216,14 @@ describe('editor concept form: sources (gl:source, localization level)', () => {
     const wire: JsonLdLocalizedConcept = { 'gl:source': OIML_SOURCE }
     const form = normalizeLocalization(wire)
     expect(form.sources).toEqual([
-      { type: 'authoritative', source: 'OIML V 2:1993', clause: '1.12', link: '', modification: '' },
+      { type: 'authoritative', status: '', source: 'OIML V 2:1993', clause: '1.12', link: '', modification: '' },
     ])
     expect(applyLocalization(wire, form)).toEqual(wire)
   })
 
-  it('preserves unmodeled per-entry siblings on positionally paired entries', () => {
-    // gl:sourceStatus, gl:id, origin.gl:ref.gl:id are real wire fields the form does not model.
+  it('preserves per-entry siblings on positionally paired entries', () => {
+    // gl:sourceStatus is now MANAGED (the Sources group's status select);
+    // gl:id and origin.gl:ref.gl:id stay unmodeled and survive verbatim.
     const wire: JsonLdLocalizedConcept = {
       'gl:source': [
         {
@@ -236,7 +243,8 @@ describe('editor concept form: sources (gl:source, localization level)', () => {
       ],
     }
     const form = normalizeLocalization(wire)
-    expect(form.sources[1]).toEqual({ type: 'lineage', source: 'OIML V 1:1984', clause: '', link: '', modification: '' })
+    expect(form.sources[0]!.status).toBe('modified')
+    expect(form.sources[1]).toEqual({ type: 'lineage', status: '', source: 'OIML V 1:1984', clause: '', link: '', modification: '' })
     form.sources[0]!.clause = '1.13'
     form.sources[0]!.modification = 'adapted to SI (2012)'
     form.sources.splice(1, 1)
@@ -272,8 +280,8 @@ describe('editor concept form: sources (gl:source, localization level)', () => {
 
   it('emits clean fresh entries: no empty link, modification, or locality keys invented', () => {
     const form = normalizeLocalization(null)
-    form.sources.push({ type: 'lineage', source: 'VIML 1:1984', clause: '', link: '', modification: '' })
-    form.sources.push({ type: 'authoritative', source: 'ISO 10241:2011', clause: '3.1', link: '', modification: 'renumbered' })
+    form.sources.push({ type: 'lineage', status: '', source: 'VIML 1:1984', clause: '', link: '', modification: '' })
+    form.sources.push({ type: 'authoritative', status: '', source: 'ISO 10241:2011', clause: '3.1', link: '', modification: 'renumbered' })
     const out = applyLocalization(undefined, form)
     expect(out['gl:source']).toEqual([
       {
@@ -314,6 +322,121 @@ describe('editor concept form: sources (gl:source, localization level)', () => {
     // Emptied collection → explicit empty array; never-present → no key invented.
     expect(applyLocalization(wire, { ...normalizeLocalization(wire), sources: [] })['gl:source']).toEqual([])
     expect('gl:source' in applyLocalization(undefined, { ...normalizeLocalization(null), sources: [] })).toBe(false)
+  })
+
+  it('manages gl:sourceStatus: real viml-2013 wire value round-trips untouched', () => {
+    // Real record shape: viml-2013 concept 0.03 carries gl:sourceStatus 'identical'
+    // on its eng/fra sources (the only sourceStatus value in the live OIML data).
+    const wire: JsonLdLocalizedConcept = {
+      'gl:source': [
+        {
+          '@type': 'gl:ConceptSource',
+          'gl:sourceType': 'authoritative',
+          'gl:sourceStatus': 'identical',
+          'gl:origin': { '@type': 'gl:Citation', 'gl:ref': { 'gl:source': 'OIML V 2:2012' } },
+        },
+      ],
+    }
+    const form = normalizeLocalization(wire)
+    expect(form.sources[0]!.status).toBe('identical')
+    expect(applyLocalization(wire, form)).toEqual(wire)
+  })
+
+  it('writes an edited gl:sourceStatus, invents none on fresh entries, lands explicit clears', () => {
+    const withStatus: JsonLdLocalizedConcept = {
+      'gl:source': [
+        { 'gl:sourceType': 'lineage', 'gl:sourceStatus': 'similar', 'gl:origin': { 'gl:ref': 'VIML 1:1984' } },
+      ],
+    }
+    const form = normalizeLocalization(withStatus)
+    form.sources[0]!.status = 'adapted'
+    expect(applyLocalization(withStatus, form)['gl:source']![0]!['gl:sourceStatus']).toBe('adapted')
+
+    // The explicit clear lands as an empty string (the original carried the key).
+    form.sources[0]!.status = ''
+    expect(applyLocalization(withStatus, form)['gl:source']![0]!['gl:sourceStatus']).toBe('')
+
+    // A fresh entry with no status picked never invents the key.
+    const fresh = normalizeLocalization(null)
+    fresh.sources.push({ type: 'authoritative', status: '', source: 'ISO 1', clause: '', link: '', modification: '' })
+    fresh.sources.push({ type: 'lineage', status: 'restyled', source: 'VIML 1', clause: '', link: '', modification: '' })
+    const out = applyLocalization(undefined, fresh)
+    expect('gl:sourceStatus' in (out['gl:source']![0] as object)).toBe(false)
+    expect(out['gl:source']![1]!['gl:sourceStatus']).toBe('restyled')
+  })
+
+  it('derives source status options from the taxonomy SSOT: all 12 values', () => {
+    const statuses = SOURCE_STATUSES.map((s) => s.type)
+    expect(statuses).toHaveLength(12)
+    for (const status of ['identical', 'similar', 'modified', 'restyle', 'context_added', 'generalisation', 'specialisation', 'unspecified', 'related', 'not_equal', 'restyled', 'adapted']) {
+      expect(statuses).toContain(status)
+    }
+    // Real wire value (viml-2013) and labels come from the SSOT.
+    expect(statuses).toContain('identical')
+    expect(SOURCE_STATUSES.find((s) => s.type === 'not_equal')?.label).toBe('not equal')
+    expect(SOURCE_STATUSES.find((s) => s.type === 'context_added')?.label).toBe('context added')
+  })
+})
+
+describe('editor concept form: free-text fallback for out-of-taxonomy select values', () => {
+  it('reports membership for string and labeled option lists', () => {
+    expect(inSelectOptions(NORMATIVE_STATUSES, 'preferred')).toBe(true)
+    expect(inSelectOptions(NORMATIVE_STATUSES, 'full')).toBe(false)
+    expect(inSelectOptions(SOURCE_TYPES, 'lineage')).toBe(true)
+    expect(inSelectOptions(SOURCE_TYPES, 'bibliographic')).toBe(false)
+    expect(inSelectOptions(RELATIONSHIP_TYPES, 'supersedes')).toBe(true)
+    expect(inSelectOptions(SOURCE_STATUSES, 'identical')).toBe(true)
+    expect(inSelectOptions(SOURCE_STATUSES, 'archived')).toBe(false)
+    // The empty string matches nothing by construction — membership-wise
+    // it is not an option.
+    expect(inSelectOptions(NORMATIVE_STATUSES, '')).toBe(false)
+  })
+
+  it('gates the free-text fallback on NON-EMPTY out-of-taxonomy values (unset renders blank)', () => {
+    expect(needsFallback(NORMATIVE_STATUSES, 'full')).toBe(true)
+    expect(needsFallback(NORMATIVE_STATUSES, 'preferred')).toBe(false)
+    expect(needsFallback(SOURCE_STATUSES, 'archived')).toBe(true)
+    // An unset optional field is absent, not out-of-taxonomy: no fallback.
+    expect(needsFallback(SOURCE_STATUSES, '')).toBe(false)
+    expect(needsFallback(RELATIONSHIP_TYPES, '')).toBe(false)
+  })
+
+  it('preserves out-of-taxonomy wire values on round-trip (never dropped or coerced)', () => {
+    const wire: JsonLdLocalizedConcept = {
+      'gl:designation': [{ '@type': 'gl:Designation', 'gl:normativeStatus': 'full', 'gl:term': 'weird term' }],
+      'gl:source': [
+        {
+          'gl:sourceType': 'bibliographic',
+          'gl:sourceStatus': 'archived',
+          'gl:origin': { 'gl:ref': { 'gl:source': 'Odd Source 1999' } },
+        },
+      ],
+    }
+    const form = normalizeLocalization(wire)
+    expect(form.designations[0]!.normativeStatus).toBe('full')
+    expect(form.sources[0]!.type).toBe('bibliographic')
+    expect(form.sources[0]!.status).toBe('archived')
+    expect(applyLocalization(wire, form)).toEqual(wire)
+    // Even after an unrelated edit, the out-of-taxonomy siblings survive.
+    form.designations[0]!.term = 'edited term'
+    const out = applyLocalization(wire, form)
+    expect(out['gl:designation']![0]!['gl:normativeStatus']).toBe('full')
+    expect(out['gl:source']![0]!['gl:sourceType']).toBe('bibliographic')
+    expect(out['gl:source']![0]!['gl:sourceStatus']).toBe('archived')
+  })
+
+  it('preserves an out-of-taxonomy relationship type through applyRelations', () => {
+    const wire: JsonLdConcept = {
+      'gl:identifier': '9.9',
+      'gl:related': [
+        { '@type': 'gl:RelatedConcept', 'gl:relationshipType': 'see_also', 'gl:ref': { 'gl:source': 'urn:x', 'gl:id': '1.1' } },
+      ],
+    }
+    const form = normalizeRelations(wire)
+    expect(form[0]!.type).toBe('see_also')
+    expect(applyRelations(wire, form)).toEqual(wire)
+    form[0]!.id = '1.2'
+    expect(applyRelations(wire, form)['gl:related']![0]!['gl:relationshipType']).toBe('see_also')
   })
 })
 
@@ -427,5 +550,142 @@ describe('editor concept form: relations (gl:related, concept level)', () => {
       expect(relationTypes).toContain(type)
     }
     expect(RELATIONSHIP_TYPES.find((t) => t.type === 'supersedes')?.label).toBe('supersedes')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// ConceptEditView — the free-text fallback for out-of-taxonomy select
+// values (no network, fetch stubbed to the SPA's static-data shape)
+// ---------------------------------------------------------------------------
+
+describe('ConceptEditView free-text select fallback', () => {
+  const mockFetch = vi.fn()
+
+  const routes: RouteRecordRaw[] = [
+    { path: '/', name: 'home', component: { template: '<div />' } },
+    { path: '/edit/:registerId/:conceptId', name: 'edit', component: ConceptEditView, props: true },
+  ]
+
+  /**
+   * Wire doc whose select values deliberately fall OUTSIDE their
+   * taxonomies: normativeStatus 'full', sourceType 'bibliographic',
+   * sourceStatus 'archived', relationshipType 'see_also' — next to
+   * in-taxonomy siblings — so the honest fallback render is observable.
+   */
+  const FALLBACK_DOC: JsonLdConcept = {
+    '@id': 'https://example.invalid/vim-2012/concept/9.9',
+    '@type': 'gl:Concept',
+    'gl:identifier': '9.9',
+    'gl:localizedConcept': {
+      eng: {
+        'gl:languageCode': 'eng',
+        'gl:designation': [{ '@type': 'gl:Expression', 'gl:normativeStatus': 'full', 'gl:term': 'fallback term' }],
+        'gl:source': [
+          {
+            '@type': 'gl:ConceptSource',
+            'gl:sourceType': 'bibliographic',
+            'gl:sourceStatus': 'archived',
+            'gl:origin': { '@type': 'gl:Citation', 'gl:ref': { 'gl:source': 'Odd Source 1999' } },
+          },
+          {
+            '@type': 'gl:ConceptSource',
+            'gl:sourceType': 'authoritative',
+            'gl:sourceStatus': 'identical',
+            'gl:origin': { '@type': 'gl:Citation', 'gl:ref': { 'gl:source': 'OIML V 2:2012' } },
+          },
+        ],
+      },
+      fra: { 'gl:languageCode': 'fra' },
+    },
+    'gl:related': [
+      { '@type': 'gl:RelatedConcept', 'gl:relationshipType': 'see_also', 'gl:ref': { 'gl:source': 'urn:x', 'gl:id': '1.1' } },
+    ],
+  }
+
+  function jsonOk(body: unknown): Response {
+    return { ok: true, status: 200, json: async () => body } as unknown as Response
+  }
+
+  beforeEach(() => {
+    mockFetch.mockReset()
+    mockFetch.mockImplementation(async (url: string | URL | Request) => {
+      const target = String(url instanceof Request ? url.url : url)
+      if (target.includes('/concepts/9.9.json')) return jsonOk(FALLBACK_DOC)
+      return { ok: false, status: 404 } as Response // manifest.json is optional
+    })
+    vi.stubGlobal('fetch', mockFetch)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  async function mountEdit() {
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    router.push('/edit/vim-2012/9.9')
+    await router.isReady()
+    const wrapper = mount(
+      { template: '<RouterView />' },
+      { global: { plugins: [router] } },
+    )
+    await flushPromises()
+    return wrapper
+  }
+
+  it('renders the select PLUS a pre-filled free-text input with the not-in-taxonomy hint', async () => {
+    const wrapper = await mountEdit()
+    // Four out-of-taxonomy values: designation normativeStatus, source[0]
+    // type and status, relation type. The in-taxonomy siblings get none.
+    expect(wrapper.findAll('.taxonomy-note')).toHaveLength(4)
+    expect(wrapper.findAll('.taxonomy-note')[0]!.text()).toBe('(value not in taxonomy)')
+    // The fallback inputs carry the wire values — nothing is dropped.
+    expect((wrapper.find('.designation .taxonomy-fallback').element as HTMLInputElement).value).toBe('full')
+    const firstSourceFallbacks = wrapper.findAll('.source-entry')[0]!.findAll('.taxonomy-fallback')
+    expect(firstSourceFallbacks).toHaveLength(2)
+    expect((firstSourceFallbacks[0]!.element as HTMLInputElement).value).toBe('bibliographic')
+    expect((firstSourceFallbacks[1]!.element as HTMLInputElement).value).toBe('archived')
+    expect((wrapper.find('.relation-entry .taxonomy-fallback').element as HTMLInputElement).value).toBe('see_also')
+    // In-taxonomy source[1] (authoritative + identical): no fallback row.
+    expect(wrapper.findAll('.source-entry')[1]!.find('.taxonomy-fallback').exists()).toBe(false)
+    // The managed sourceStatus select renders the taxonomy value directly.
+    const secondSourceSelects = wrapper.findAll('.source-entry')[1]!.findAll('select')
+    expect((secondSourceSelects[1]!.element as HTMLSelectElement).value).toBe('identical')
+  })
+
+  it('keeps the model in sync: a fallback edit counts as a dirty edit (guard holds the switch)', async () => {
+    const wrapper = await mountEdit()
+    await wrapper.find('.relation-entry .taxonomy-fallback').setValue('consult')
+
+    // The typed value is still out-of-taxonomy: the fallback stays and the
+    // select stays blank — and the edit IS in the model (dirty guard fires).
+    expect((wrapper.find('.relation-entry .taxonomy-fallback').element as HTMLInputElement).value).toBe('consult')
+    await wrapper.find('select').setValue('fra')
+    await flushPromises()
+    expect(wrapper.find('.dirty-confirm').exists()).toBe(true)
+    expect(wrapper.find('.dirty-confirm').text()).toContain('switch to fra')
+  })
+
+  it('choosing a taxonomy option replaces the value and removes the fallback', async () => {
+    const wrapper = await mountEdit()
+    const relationSelect = wrapper.find('.relation-entry select')
+    await relationSelect.setValue('supersedes')
+    await flushPromises()
+
+    expect((relationSelect.element as HTMLSelectElement).value).toBe('supersedes')
+    expect(wrapper.find('.relation-entry .taxonomy-fallback').exists()).toBe(false)
+    // Only the three genuinely out-of-taxonomy values still show fallback rows.
+    expect(wrapper.findAll('.taxonomy-note')).toHaveLength(3)
+  })
+
+  it('round-trips untouched out-of-taxonomy values without arming the dirty guard', async () => {
+    const wrapper = await mountEdit()
+    // Loading values outside the taxonomy is NOT an edit: no confirm row,
+    // and the wire values sit in the fallback inputs ready to survive.
+    expect(wrapper.find('.dirty-confirm').exists()).toBe(false)
+    expect((wrapper.find('.designation .taxonomy-fallback').element as HTMLInputElement).value).toBe('full')
+    expect((wrapper.find('.relation-entry .taxonomy-fallback').element as HTMLInputElement).value).toBe('see_also')
+    await wrapper.find('select').setValue('fra')
+    await flushPromises()
+    expect(wrapper.find('.dirty-confirm').exists()).toBe(false)
   })
 })

@@ -469,6 +469,7 @@ editor.edit.designations: Désignations
 editor.edit.term: Terme
 editor.edit.normativeStatus: Statut normatif
 editor.edit.type: Type
+editor.edit.notInTaxonomy: (valeur hors taxonomie)
 editor.edit.addDesignation: Ajouter une désignation…
 editor.edit.definitions: Définitions
 editor.edit.notes: Notes
@@ -481,6 +482,7 @@ editor.edit.sources: Sources
 editor.edit.addSource: "Ajouter une source…"
 editor.edit.sourceRef: Source
 editor.edit.sourceClause: Clause
+editor.edit.sourceStatus: Statut de la source
 editor.edit.sourceLink: Lien
 editor.edit.sourceModification: Modification
 editor.edit.relations: Relations
@@ -552,7 +554,11 @@ editor.collections.transform: Transformation
 editor.collections.transform.setEntryStatus: Définir le statut d'entrée
 editor.collections.transform.addNote: Ajouter une note
 editor.collections.transform.setField: Définir le champ (entryStatus / languageCode)
+editor.collections.transform.setSourceStatus: Définir le statut de la source
+editor.collections.transform.setRelationType: Définir le type de relation
 editor.collections.entryStatus: Statut d'entrée
+editor.collections.sourceStatus: Statut de la source
+editor.collections.relationType: Type de relation
 editor.collections.noteContent: Contenu de la note
 editor.collections.field: Champ
 editor.collections.value: Valeur

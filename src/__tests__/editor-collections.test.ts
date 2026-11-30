@@ -135,6 +135,43 @@ const BEFORE_DOCS = new Map<string, JsonLdConcept>([
   [REF_1_9.uuid, VIM_1_9_CONCEPT],
 ])
 
+/**
+ * Sources/relations fixture for the new groups' batch transforms: mirrors
+ * the real viml-2013 wire shape (gl:source entries on the localization,
+ * one with gl:sourceStatus 'modified', one without) plus a gl:related
+ * entry on the concept.
+ */
+const SOURCED_ENG: JsonLdLocalizedConcept = {
+  'gl:languageCode': 'eng',
+  'gl:entryStatus': 'valid',
+  'gl:designation': [{ '@type': 'gl:Expression', 'gl:normativeStatus': 'preferred', 'gl:term': 'sourced concept' }],
+  'gl:source': [
+    {
+      '@type': 'gl:ConceptSource',
+      'gl:sourceType': 'authoritative',
+      'gl:sourceStatus': 'modified',
+      'gl:origin': { '@type': 'gl:Citation', 'gl:ref': { 'gl:source': 'OIML V 2:1993' } },
+    },
+    {
+      '@type': 'gl:ConceptSource',
+      'gl:sourceType': 'lineage',
+      'gl:origin': { '@type': 'gl:Citation', 'gl:ref': { 'gl:source': 'VIML 1:1984' } },
+    },
+  ],
+}
+
+const SOURCED_CONCEPT: JsonLdConcept = {
+  '@id': 'https://oimlsmart.github.io/vocab/dataset/vim-2012/concept/4.2',
+  '@type': 'gl:Concept',
+  'gl:identifier': '4.2',
+  'gl:localizedConcept': { eng: SOURCED_ENG },
+  'gl:related': [
+    { '@type': 'gl:RelatedConcept', 'gl:relationshipType': 'supersedes', 'gl:ref': { 'gl:source': 'urn:oiml:pub:v:2:2007', 'gl:id': '4.1' } },
+  ],
+}
+
+const REF_4_2: ConceptRef = { uuid: '4.2', register: 'vim-2012' }
+
 function collectionWith(refs: ConceptRef[], filter?: string): Collection {
   return { name: 'retirees', label: 'Retirement candidates', refs, filter }
 }
@@ -437,6 +474,104 @@ describe('editor collections — batchChanges preservation (#47 slice 5)', () =>
     expect(otherRegister.changes).toEqual([])
     expect(otherRegister.skipped.map((s) => s.uuid)).toEqual(['2.1'])
   })
+
+  it('sets sourceStatus on every source of the touched localization through the preservation contract', () => {
+    const result = batchChanges(
+      collectionWith([REF_4_2]),
+      { kind: 'setSourceStatus', value: 'identical' },
+      { docs: new Map([[conceptRefKey(REF_4_2), SOURCED_CONCEPT]]) },
+    )
+    expect(result.summary).toBe('set sourceStatus = identical')
+    expect(result.skipped).toEqual([])
+    expect(result.changes).toHaveLength(1)
+
+    const data = result.changes[0]!.data as JsonLdLocalizedConcept
+    // Every source got the status — including the one that had none.
+    expect(data['gl:source']).toEqual([
+      {
+        '@type': 'gl:ConceptSource',
+        'gl:sourceType': 'authoritative',
+        'gl:sourceStatus': 'identical',
+        'gl:origin': { '@type': 'gl:Citation', 'gl:ref': { 'gl:source': 'OIML V 2:1993' } },
+      },
+      {
+        '@type': 'gl:ConceptSource',
+        'gl:sourceType': 'lineage',
+        'gl:sourceStatus': 'identical',
+        'gl:origin': { '@type': 'gl:Citation', 'gl:ref': { 'gl:source': 'VIML 1:1984' } },
+      },
+    ])
+    // Unmanaged localization fields ride the preservation contract.
+    expect(data['gl:designation']).toEqual(SOURCED_ENG['gl:designation'])
+    expect(data['gl:entryStatus']).toBe('valid')
+    expect(data['gl:languageCode']).toBe('eng')
+    // The input doc was never mutated.
+    expect(SOURCED_CONCEPT['gl:localizedConcept']!.eng!['gl:source']![0]!['gl:sourceStatus']).toBe('modified')
+  })
+
+  it('skips refs with no sources for setSourceStatus, and empty values are rejected', () => {
+    const docs = new Map([
+      [conceptRefKey(REF_1_16), VIM_1_16_CONCEPT],
+      [conceptRefKey(REF_4_2), SOURCED_CONCEPT],
+    ])
+    const result = batchChanges(collectionWith([REF_1_16, REF_4_2]), { kind: 'setSourceStatus', value: 'similar' }, { docs })
+    expect(result.changes.map((c) => c.uuid)).toEqual(['4.2'])
+    expect(result.skipped).toEqual([
+      { uuid: '1.16', register: 'vim-2012', reason: 'no sources to set the status on' },
+    ])
+    expect(() => batchChanges(collectionWith([REF_4_2]), { kind: 'setSourceStatus', value: ' ' }, { docs })).toThrow(/non-empty value/)
+    expect(transformSummary({ kind: 'setSourceStatus', value: 'similar' })).toBe('set sourceStatus = similar')
+  })
+
+  it('sets relationType through the concept-level contract: whole-doc payload, other fields survive', () => {
+    const docs = new Map([
+      [conceptRefKey(REF_1_16), VIM_1_16_CONCEPT],
+      [conceptRefKey(REF_1_9), VIM_1_9_CONCEPT],
+      [conceptRefKey(REF_4_2), SOURCED_CONCEPT],
+    ])
+    const result = batchChanges(collectionWith([REF_1_16, REF_1_9, REF_4_2]), { kind: 'setRelationType', value: 'deprecates' }, { docs })
+    expect(result.summary).toBe('set relationType = deprecates')
+    // 1.9 has no gl:related — skipped with the honest reason.
+    expect(result.skipped).toEqual([
+      { uuid: '1.9', register: 'vim-2012', reason: 'no relations to set the type on' },
+    ])
+    expect(result.changes.map((c) => c.uuid)).toEqual(['1.16', '4.2'])
+
+    // 1.16: the payload is the WHOLE concept doc (gl:related is concept-level),
+    // with the eng localization and concept-level fields carried unchanged.
+    const data16 = result.changes[0]!.data as JsonLdConcept
+    expect(data16['gl:localizedConcept']).toEqual(VIM_1_16_CONCEPT['gl:localizedConcept'])
+    expect(data16['gl:identifier']).toBe('1.16')
+    expect(data16['gl:related']).toEqual([
+      { '@type': 'gl:RelatedConcept', 'gl:relationshipType': 'deprecates', 'gl:ref': { 'gl:source': 'urn:oiml:pub:v:2:2007', 'gl:id': '1.16' } },
+    ])
+    // 4.2's localization (and its sources) survive untouched.
+    const data42 = result.changes[1]!.data as JsonLdConcept
+    expect(data42['gl:localizedConcept']).toEqual(SOURCED_CONCEPT['gl:localizedConcept'])
+    expect(data42['gl:related']![0]!['gl:relationshipType']).toBe('deprecates')
+    // The input doc was never mutated.
+    expect(VIM_1_16_CONCEPT['gl:related']![0]!['gl:relationshipType']).toBe('supersedes')
+    expect(() => batchChanges(collectionWith([REF_4_2]), { kind: 'setRelationType', value: ' ' }, { docs })).toThrow(/non-empty value/)
+  })
+
+  it('setRelationType works without the target localization (relations are concept-level)', () => {
+    const noEng: JsonLdConcept = {
+      '@id': 'x',
+      'gl:identifier': '7.7',
+      'gl:localizedConcept': { fra: { 'gl:languageCode': 'fra' } },
+      'gl:related': [{ 'gl:relationshipType': 'related_concept', 'gl:ref': { 'gl:source': 'urn:x', 'gl:id': '1.1' } }],
+    }
+    const result = batchChanges(
+      collectionWith([{ uuid: '7.7', register: 'vim-2012' }]),
+      { kind: 'setRelationType', value: 'supersedes' },
+      { docs: new Map([['vim-2012/7.7', noEng]]) },
+    )
+    // No 'no eng localization' skip: the transform never touches localizations.
+    expect(result.skipped).toEqual([])
+    const data = result.changes[0]!.data as JsonLdConcept
+    expect(data['gl:related']![0]!['gl:relationshipType']).toBe('supersedes')
+    expect(data['gl:localizedConcept']).toEqual(noEng['gl:localizedConcept'])
+  })
 })
 
 // ---------------------------------------------------------------------------
@@ -542,5 +677,62 @@ describe('editor collections — summarizeChanges (#47 slice 5)', () => {
       { field: 'designations', count: 1 },
       { field: 'languageCode', count: 1 },
     ])
+  })
+
+  it('covers the new groups: sourceStatus deltas count under sources, relation deltas under relations', () => {
+    const beforeDocs = new Map<string, JsonLdConcept | JsonLdLocalizedConcept | null>([
+      [REF_4_2.uuid, SOURCED_CONCEPT],
+      [REF_1_16.uuid, VIM_1_16_CONCEPT],
+    ])
+
+    // setSourceStatus: the sources collection differs (both entries change).
+    const statusResult = batchChanges(collectionWith([REF_4_2]), { kind: 'setSourceStatus', value: 'identical' }, {
+      docs: new Map([[conceptRefKey(REF_4_2), SOURCED_CONCEPT]]),
+    })
+    expect(summarizeChanges(statusResult.changes, { before: beforeDocs })).toEqual({
+      total: 1,
+      concepts: 1,
+      perField: [{ field: 'sources', count: 1 }],
+    })
+
+    // setRelationType: the whole-doc payload diffs at the concept level.
+    const relationResult = batchChanges(
+      collectionWith([REF_4_2, REF_1_16]),
+      { kind: 'setRelationType', value: 'deprecates' },
+      { docs: new Map([[conceptRefKey(REF_4_2), SOURCED_CONCEPT], [conceptRefKey(REF_1_16), VIM_1_16_CONCEPT]]) },
+    )
+    expect(summarizeChanges(relationResult.changes, { before: beforeDocs })).toEqual({
+      total: 2,
+      concepts: 2,
+      perField: [{ field: 'relations', count: 2 }],
+    })
+    // The localizations rode along unchanged — they contribute no entries.
+    expect(summarizeChanges(relationResult.changes, { before: beforeDocs }).perField.some((f) => f.field === 'sources')).toBe(false)
+  })
+
+  it('reports relations in the upper bound for concept-shaped payloads without before-docs', () => {
+    const change = batchChanges(collectionWith([REF_4_2]), { kind: 'setRelationType', value: 'deprecates' }, {
+      docs: new Map([[conceptRefKey(REF_4_2), SOURCED_CONCEPT]]),
+    }).changes[0]!
+    const summary = summarizeChanges([change])
+    // Fields the payload carries non-empty: the eng localization's designations,
+    // entryStatus, languageCode, sources, plus the concept-level relations.
+    expect(summary.perField).toEqual([
+      { field: 'designations', count: 1 },
+      { field: 'entryStatus', count: 1 },
+      { field: 'languageCode', count: 1 },
+      { field: 'relations', count: 1 },
+      { field: 'sources', count: 1 },
+    ])
+  })
+
+  it('skips the relation field when the before-side is localization-shaped (before-state unknown)', () => {
+    const change = batchChanges(collectionWith([REF_4_2]), { kind: 'setRelationType', value: 'deprecates' }, {
+      docs: new Map([[conceptRefKey(REF_4_2), SOURCED_CONCEPT]]),
+    }).changes[0]!
+    const summary = summarizeChanges([change], { before: new Map([[REF_4_2.uuid, SOURCED_ENG]]) })
+    // The localization delta is empty (untouched ride-along) and relations
+    // cannot be compared against a bare localization — honestly absent.
+    expect(summary.perField).toEqual([])
   })
 })

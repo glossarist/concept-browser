@@ -236,13 +236,13 @@ describe('proposal review diff: sources and relations (#47 sources/relations sli
     // Three sources before: the first edited in place, the second
     // removed, the third kept as the LCS anchor, a fresh one appended.
     const seeded = normalizeLocalization(SOURCED_WIRE)
-    seeded.sources.push({ type: 'authoritative', source: 'ISO 10241:2011', clause: '3.1', link: '', modification: '' })
+    seeded.sources.push({ type: 'authoritative', status: '', source: 'ISO 10241:2011', clause: '3.1', link: '', modification: '' })
     const before = applyLocalization(SOURCED_WIRE, seeded)
     const form = normalizeLocalization(before)
     form.sources[0]!.clause = '1.13'
     form.sources[0]!.modification = 'adapted to SI'
     form.sources.splice(1, 1) // drop the lineage source
-    form.sources.push({ type: 'lineage', source: 'VIML 2:1993', clause: '', link: '', modification: '' })
+    form.sources.push({ type: 'lineage', status: '', source: 'VIML 2:1993', clause: '', link: '', modification: '' })
     const data = applyLocalization(before, form)
 
     const diff = diffProposalChange({ op: 'update', uuid: '4.2', data }, before)
@@ -270,6 +270,37 @@ describe('proposal review diff: sources and relations (#47 sources/relations sli
     })
     // Untouched designation produces no noise.
     expect(diff.entries.filter((e) => e.field.startsWith('designations'))).toEqual([])
+  })
+
+  it('reports gl:sourceStatus edits as sources[i].status entries, rendered like the other badges', () => {
+    const withStatus = normalizeLocalization(SOURCED_WIRE)
+    withStatus.sources[0]!.status = 'identical'
+    // An out-of-taxonomy value must survive into the render verbatim — never coerced.
+    withStatus.sources[1]!.status = 'archived'
+    const before = applyLocalization(SOURCED_WIRE, withStatus)
+    const form = normalizeLocalization(before)
+    form.sources[0]!.status = 'modified'
+    const data = applyLocalization(before, form)
+
+    const diff = diffProposalChange({ op: 'update', uuid: '4.2', data }, before)
+    expect(diff.entries).toContainEqual({
+      field: 'sources[0].status', before: 'identical', after: 'modified', kind: 'changed',
+    })
+    // The untouched out-of-taxonomy status produces no entry.
+    expect(diff.entries.filter((e) => e.field.startsWith('sources'))).toEqual([
+      { field: 'sources[0].status', before: 'identical', after: 'modified', kind: 'changed' },
+    ])
+
+    // Added sources render the status between the type badge and the citation.
+    const added = normalizeLocalization(before)
+    added.sources.push({ type: 'authoritative', status: 'adapted', source: 'ISO 10241:2011', clause: '', link: '', modification: '' })
+    const addDiff = diffProposalChange({ op: 'update', uuid: '4.2', data: applyLocalization(before, added) }, before)
+    expect(addDiff.entries).toContainEqual({
+      field: 'sources[2]',
+      before: '',
+      after: '[authoritative] (adapted) ISO 10241:2011',
+      kind: 'added',
+    })
   })
 
   it('diffs relations through a concept-doc payload against the current concept', () => {
