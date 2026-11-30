@@ -6,7 +6,7 @@ import {
   translationPayload,
   translationState,
 } from '../lib/editor/translate'
-import { applyLocalization, normalizeLocalization } from '../lib/editor/concept-form'
+import { applyLocalization, normalizeLocalization, normalizeRelations } from '../lib/editor/concept-form'
 import type { JsonLdConcept, JsonLdLocalizedConcept } from '../adapters/jsonld-types'
 
 /**
@@ -319,6 +319,93 @@ describe('editor translate — translationPayload (#47 slice 4)', () => {
     })
     expect(change).toEqual({ op: 'update', uuid: '1.1', data: applyLocalization(VIM_1_1_ENG, edits) })
     expect(change.data).not.toBe(VIM_1_1_ENG)
+  })
+
+  it('escalates to the concept doc when relation edits ride along', () => {
+    const edits = normalizeLocalization(VIM_1_1_ENG)
+    edits.definitions[0]!.content = 'edited definition'
+    const related = [
+      { '@type': 'gl:RelatedConcept', 'gl:relationshipType': 'supersedes', 'gl:ref': { 'gl:source': 'urn:oiml:pub:v:2:2007', 'gl:id': '1.1' } },
+    ]
+    const conceptWithRelated: JsonLdConcept = { ...VIM_1_1_CONCEPT, 'gl:related': structuredClone(related) }
+    const editedRelations = [
+      { type: 'deprecates', source: 'urn:oiml:pub:v:2:2007', id: '1.1', target: '' },
+      { type: 'related_concept', source: 'urn:oiml:pub:v:2:2012', id: '1.19', target: '' },
+    ]
+
+    const change = translationPayload({
+      uuid: '1.1',
+      lang: 'eng',
+      sourceLangWire: VIM_1_1_ENG,
+      targetLangWire: VIM_1_1_ENG,
+      edits,
+      conceptWire: conceptWithRelated,
+      relations: editedRelations,
+    })
+
+    expect(change.op).toBe('update')
+    // Concept-doc payload: the fra localization is untouched (reference-equal).
+    const doc = change.data as JsonLdConcept
+    expect(doc['gl:localizedConcept']?.fra).toBe(VIM_1_1_FRA)
+    expect((doc['gl:localizedConcept']?.eng as JsonLdLocalizedConcept)['gl:definition']?.[0]?.['gl:content']).toBe('edited definition')
+    // gl:related replaced with the edited relations through the preservation contract.
+    expect(doc['gl:related']).toEqual([
+      { '@type': 'gl:RelatedConcept', 'gl:relationshipType': 'deprecates', 'gl:ref': { 'gl:source': 'urn:oiml:pub:v:2:2007', 'gl:id': '1.1' } },
+      { '@type': 'gl:RelatedConcept', 'gl:relationshipType': 'related_concept', 'gl:ref': { 'gl:source': 'urn:oiml:pub:v:2:2012', 'gl:id': '1.19' } },
+    ])
+    // The input concept doc is never mutated.
+    expect(conceptWithRelated['gl:related']).toEqual(related)
+  })
+
+  it('keeps the localization-shaped payload when the relations are unchanged', () => {
+    const edits = normalizeLocalization(VIM_1_1_ENG)
+    const related = [
+      { '@type': 'gl:RelatedConcept', 'gl:relationshipType': 'supersedes', 'gl:ref': { 'gl:source': 'urn:oiml:pub:v:2:2007', 'gl:id': '1.1' } },
+    ]
+    const conceptWithRelated: JsonLdConcept = { ...VIM_1_1_CONCEPT, 'gl:related': structuredClone(related) }
+    // The projection of the untouched wire relations — the view reloads these on load.
+    const untouched = normalizeRelations(conceptWithRelated)
+    const change = translationPayload({
+      uuid: '1.1',
+      lang: 'eng',
+      sourceLangWire: VIM_1_1_ENG,
+      targetLangWire: VIM_1_1_ENG,
+      edits,
+      conceptWire: conceptWithRelated,
+      relations: untouched,
+    })
+    // No escalation: the historical localization shape (slice-2a) goes out.
+    expect('gl:localizedConcept' in (change.data as JsonLdConcept)).toBe(false)
+    expect(change.data).toEqual(applyLocalization(VIM_1_1_ENG, edits))
+  })
+
+  it('carries edited relations on the concept-doc seed for a NEW localization', () => {
+    const edits = normalizeLocalization(VIM_1_1_ENG)
+    edits.designations[0]!.term = 'grandeur'
+    const conceptWithRelated: JsonLdConcept = {
+      ...VIM_1_1_CONCEPT,
+      'gl:localizedConcept': { eng: VIM_1_1_ENG },
+      'gl:related': [
+        { '@type': 'gl:RelatedConcept', 'gl:relationshipType': 'broader_generic', 'gl:ref': { 'gl:source': 'urn:oiml:pub:v:2:2012', 'gl:id': '1.26' } },
+      ],
+    }
+    const editedRelations = [
+      { type: 'broader_generic', source: 'urn:oiml:pub:v:2:2012', id: '1.4', target: '' },
+    ]
+    const change = translationPayload({
+      uuid: '1.1',
+      lang: 'fra',
+      sourceLangWire: VIM_1_1_ENG,
+      targetLangWire: null,
+      edits,
+      conceptWire: conceptWithRelated,
+      relations: editedRelations,
+    })
+    const doc = change.data as JsonLdConcept
+    expect(doc['gl:related']).toEqual([
+      { '@type': 'gl:RelatedConcept', 'gl:relationshipType': 'broader_generic', 'gl:ref': { 'gl:source': 'urn:oiml:pub:v:2:2012', 'gl:id': '1.4' } },
+    ])
+    expect(doc['gl:localizedConcept']?.fra?.['gl:languageCode']).toBe('fra')
   })
 })
 

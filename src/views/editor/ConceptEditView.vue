@@ -6,9 +6,12 @@ import {
   DESIGNATION_TYPES,
   isDirty,
   normalizeLocalization,
+  normalizeRelations,
   NORMATIVE_STATUSES,
   primaryTerm,
-  type LocalizationForm,
+  RELATIONSHIP_TYPES,
+  SOURCE_TYPES,
+  type ConceptForm,
 } from '../../lib/editor/concept-form'
 import { availableTranslationLanguages, outdatedAgainst, translationPayload, translationState } from '../../lib/editor/translate'
 import { GL } from '../../adapters/wire-keys'
@@ -35,7 +38,9 @@ const manifestLanguages = ref<string[]>([])
 // Original (pre-edit) source localization — exposed for the eng edit path
 // and as the seed source for new localizations.
 const engWire = ref<JsonLdLocalizedConcept | null>(null)
-const form = ref<LocalizationForm>({ designations: [], definitions: [], notes: [], examples: [] })
+// The managed form model: the localization groups plus the concept-level
+// relations (isDirty compares the whole composed model).
+const form = ref<ConceptForm>({ designations: [], definitions: [], notes: [], examples: [], sources: [], relations: [] })
 
 const requester = ref('')
 const saving = ref(false)
@@ -52,11 +57,11 @@ const outdatedFlags = computed(() => (isTranslation.value ? outdatedAgainst(engW
 // Dirty guard (#47 polish): the LAST-LOADED form snapshot — the managed
 // projection of the localization as loaded. Unsaved edits are any
 // managed-field divergence from it (isDirty on concept-form.ts).
-const EMPTY_FORM: LocalizationForm = { designations: [], definitions: [], notes: [], examples: [] }
-const snapshotForm = ref<LocalizationForm>(EMPTY_FORM)
+const EMPTY_FORM: ConceptForm = { designations: [], definitions: [], notes: [], examples: [], sources: [], relations: [] }
+const snapshotForm = ref<ConceptForm>(EMPTY_FORM)
 function rebaseline(): void {
   // Plain-data deep clone: the snapshot must not alias the live form.
-  snapshotForm.value = JSON.parse(JSON.stringify(form.value)) as LocalizationForm
+  snapshotForm.value = JSON.parse(JSON.stringify(form.value)) as ConceptForm
 }
 const dirty = computed(() => isDirty(snapshotForm.value, form.value))
 
@@ -110,11 +115,23 @@ const actionLabel = computed(() => (isTranslation.value ? `${selectedLang.value}
 const proposalTitle = computed(() =>
   term.value ? `${props.conceptId}: ${term.value} (${actionLabel.value})` : `${props.conceptId} (${actionLabel.value})`)
 
+/**
+ * The managed model for one language: that localization's groups plus
+ * the concept-level relations (shared by every localization, so they
+ * reload with the form but compare against the same concept doc).
+ */
+function loadForm(lang: string): ConceptForm {
+  return {
+    ...normalizeLocalization(conceptWire.value?.[GL.LOCALIZED_CONCEPT]?.[lang] ?? null),
+    relations: normalizeRelations(conceptWire.value),
+  }
+}
+
 watch(selectedLang, (lang) => {
   // Language switches re-load the form from that localization; the
   // snapshot rebaselines so only edits made AFTER the switch count as
   // unsaved.
-  form.value = normalizeLocalization(conceptWire.value?.[GL.LOCALIZED_CONCEPT]?.[lang] ?? null)
+  form.value = loadForm(lang)
   rebaseline()
   error.value = ''
   created.value = null
@@ -141,7 +158,7 @@ onMounted(async () => {
     }
     conceptWire.value = json
     engWire.value = eng
-    form.value = normalizeLocalization(eng)
+    form.value = loadForm(SOURCE_LANG)
     rebaseline()
     // Manifest languages extend the selector with declare-but-untranslated
     // languages; the manifest is optional — wire keys alone suffice.
@@ -190,6 +207,31 @@ function removeEntry(key: ContentGroupKey, i: number): void {
   form.value[key].splice(i, 1)
 }
 
+function addSource(): void {
+  form.value.sources.push({
+    type: SOURCE_TYPES[0]?.type ?? 'authoritative',
+    source: '',
+    clause: '',
+    link: '',
+    modification: '',
+  })
+}
+function removeSource(i: number): void {
+  form.value.sources.splice(i, 1)
+}
+
+function addRelation(): void {
+  form.value.relations.push({
+    type: RELATIONSHIP_TYPES[0]?.type ?? 'related_concept',
+    source: '',
+    id: '',
+    target: '',
+  })
+}
+function removeRelation(i: number): void {
+  form.value.relations.splice(i, 1)
+}
+
 async function submit(): Promise<void> {
   error.value = ''
   created.value = null
@@ -207,6 +249,7 @@ async function submit(): Promise<void> {
       targetLangWire: targetWire.value,
       edits: form.value,
       conceptWire: conceptWire.value,
+      relations: form.value.relations,
     })
     created.value = await createProposalDraft({
       register: props.registerId,
@@ -329,6 +372,56 @@ async function submit(): Promise<void> {
           <button type="button" @click="addEntry(group.key)">{{ t('editor.edit.addEntry', { group: groupLabel(group.key).toLowerCase() }) }}</button>
         </fieldset>
 
+        <!-- Sources (#47): one entry per gl:source item on the localization.
+             The modification field is prose — it gets the same math/content
+             preview as the content groups; the citation fields are structured. -->
+        <fieldset>
+          <legend>{{ t('editor.edit.sources') }}</legend>
+          <div v-for="(s, i) in form.sources" :key="i" class="source-entry">
+            <label>{{ t('editor.edit.type') }}
+              <select v-model="s.type">
+                <option v-for="st in SOURCE_TYPES" :key="st.type" :value="st.type">{{ st.label }}</option>
+              </select>
+            </label>
+            <label>{{ t('editor.edit.sourceRef') }} <input v-model="s.source" type="text" /></label>
+            <label>{{ t('editor.edit.sourceClause') }} <input v-model="s.clause" type="text" /></label>
+            <label>{{ t('editor.edit.sourceLink') }} <input v-model="s.link" type="text" /></label>
+            <button type="button" class="remove" @click="removeSource(i)">{{ t('editor.common.remove') }}</button>
+            <label class="source-modification">{{ t('editor.edit.sourceModification') }}
+              <textarea v-model="s.modification" rows="2"></textarea>
+            </label>
+            <div
+              v-if="s.modification.trim() !== ''"
+              class="entry-preview"
+              v-math
+              :aria-label="t('editor.edit.previewAria', { group: t('editor.edit.sources'), n: String(i + 1) })"
+            >
+              <span class="preview-label">{{ t('editor.edit.previewLabel') }}</span>
+              <!-- eslint-disable-next-line vue/no-v-html — renderContent output is the app's sanctioned HTML -->
+              <div class="preview-body" v-html="renderContent(s.modification)"></div>
+            </div>
+          </div>
+          <button type="button" @click="addSource()">{{ t('editor.edit.addSource') }}</button>
+        </fieldset>
+
+        <!-- Relations (#47): one entry per gl:related item on the CONCEPT.
+             Structured fields only — no prose, no preview. -->
+        <fieldset>
+          <legend>{{ t('editor.edit.relations') }}</legend>
+          <div v-for="(r, i) in form.relations" :key="i" class="relation-entry">
+            <label>{{ t('editor.edit.type') }}
+              <select v-model="r.type">
+                <option v-for="rt in RELATIONSHIP_TYPES" :key="rt.type" :value="rt.type">{{ rt.label }}</option>
+              </select>
+            </label>
+            <label>{{ t('editor.edit.relationRefSource') }} <input v-model="r.source" type="text" /></label>
+            <label>{{ t('editor.edit.relationRefId') }} <input v-model="r.id" type="text" /></label>
+            <label>{{ t('editor.edit.relationTarget') }} <input v-model="r.target" type="text" /></label>
+            <button type="button" class="remove" @click="removeRelation(i)">{{ t('editor.common.remove') }}</button>
+          </div>
+          <button type="button" @click="addRelation()">{{ t('editor.edit.addRelation') }}</button>
+        </fieldset>
+
         <label>{{ t('editor.common.requester') }} <input v-model="requester" type="text" required :placeholder="t('editor.common.requesterPlaceholder')" /></label>
 
         <button type="submit" :disabled="saving">{{ saving ? t('editor.common.submitting') : t('editor.edit.submit') }}</button>
@@ -355,6 +448,13 @@ legend { font-weight: 600; padding: 0 0.4rem; }
 .content-entry textarea { grid-column: 1; grid-row: 1; }
 .content-entry .entry-preview { grid-column: 1; grid-row: 2; }
 .content-entry .remove { grid-column: 2; grid-row: 1 / span 2; }
+.source-entry { display: grid; grid-template-columns: 2fr 1fr 1fr 2fr auto; gap: 0.6rem; align-items: end; margin-bottom: 0.6rem; }
+.source-entry .source-modification { grid-column: 1 / span 4; }
+.source-entry .source-modification textarea { width: 100%; }
+.source-entry .entry-preview { grid-column: 1 / span 4; }
+.source-entry .remove { grid-column: 5; grid-row: 1 / span 3; }
+.relation-entry { display: grid; grid-template-columns: 2fr 1fr 1fr 2fr auto; gap: 0.6rem; align-items: end; margin-bottom: 0.6rem; }
+.relation-entry .remove { grid-column: 5; }
 .entry-preview { border: 1px dashed var(--border-color, #ddd); border-radius: 4px; padding: 0.5rem 0.7rem; background: var(--preview-bg, #fafafa); }
 .preview-label { display: block; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted-fg, #666); margin-bottom: 0.3rem; }
 .preview-body :deep(.concept-table) { border-collapse: collapse; }

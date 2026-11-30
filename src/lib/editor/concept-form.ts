@@ -1,18 +1,29 @@
 /**
- * Concept edit form machinery (#47 slice 2a) — PURE, no Vue.
+ * Concept edit form machinery (#47 slices 2a and sources/relations) — PURE, no Vue.
  *
- * Converts the gl:-prefixed JSON-LD wire localization (what the SPA's
- * static data serves, `src/adapters/jsonld-types.ts`) into a plain
- * editable form model and back.
+ * Converts the gl:-prefixed JSON-LD wire objects (what the SPA's static
+ * data serves, `src/adapters/jsonld-types.ts`) into plain editable form
+ * models and back.
  *
- * Preservation contract: `applyLocalization` starts from the ORIGINAL
- * wire object and overwrites only the four form-managed collections
- * (designation / definition / notes / examples). Every other field —
- * `gl:dates`, `gl:references`, `gl:source`, review fields, `@id`,
- * `@type`, and anything the form does not model — survives untouched
- * by construction. Within a managed collection, entries are paired by
+ * Two wire levels, two normalization pairs (MECE):
+ *   - `normalizeLocalization` / `applyLocalization` operate on a
+ *     JsonLdLocalizedConcept and manage five groups: designations,
+ *     definitions, notes, examples, and sources (`gl:source` lives on the
+ *     localization).
+ *   - `normalizeRelations` / `applyRelations` operate on the whole
+ *     JsonLdConcept doc and manage `gl:related` (relations are
+ *     concept-level, shared by every localization).
+ *
+ * Preservation contract (identical for both pairs): apply* starts from
+ * the ORIGINAL wire object and overwrites only the managed collections.
+ * Every other field — `gl:dates`, `gl:references`, review fields, `@id`,
+ * `@type`, and anything the form does not model — survives untouched by
+ * construction. Within a managed collection, entries are paired by
  * position: an edited entry keeps its original siblings' fields (e.g.
- * `gl:grammarInfo` on a designation); new entries are emitted fresh.
+ * `gl:grammarInfo` on a designation, `gl:sourceStatus` on a source,
+ * `gl:citation` on a relation); new entries are emitted fresh, and
+ * optional scalar fields that are empty AND absent in the original are
+ * not invented (`gl:link`, `gl:modification`, `gl:locality`, `gl:target`).
  *
  * The glossarist npm model classes are not used here: they round-trip
  * the native snake_case shape and would drop the gl:-prefixed fields
@@ -21,9 +32,12 @@
 
 import { GL } from '../../adapters/wire-keys';
 import type {
+  JsonLdConcept,
   JsonLdContent,
   JsonLdDesignation,
   JsonLdLocalizedConcept,
+  JsonLdRelated,
+  JsonLdSource,
 } from '../../adapters/jsonld-types';
 import taxonomyData from '../../data/taxonomies.json';
 
@@ -50,6 +64,16 @@ export const DESIGNATION_TYPES: { type: string; label: string }[] = Object.entri
 /** Select options for the designation normative status (from the taxonomy SSOT). */
 export const NORMATIVE_STATUSES: string[] = Object.keys(taxonomies.normativeStatus?.concepts ?? {});
 
+/** Select options for the source type field (from the taxonomy SSOT: authoritative | lineage). */
+export const SOURCE_TYPES: { type: string; label: string }[] = Object.entries(
+  taxonomies.sourceType?.concepts ?? {},
+).map(([id, concept]) => ({ type: id, label: concept.prefLabel ?? id }));
+
+/** Select options for the relation type field (from the taxonomy SSOT's 50+ relationship types). */
+export const RELATIONSHIP_TYPES: { type: string; label: string }[] = Object.entries(
+  taxonomies.relationshipType?.concepts ?? {},
+).map(([id, concept]) => ({ type: id, label: concept.prefLabel ?? id }));
+
 export interface DesignationForm {
   term: string;
   normativeStatus: string;
@@ -61,11 +85,43 @@ export interface ContentForm {
   content: string;
 }
 
+/** One editable source entry (wire gl:source item on the localization). */
+export interface SourceForm {
+  /** Wire gl:sourceType (taxonomy: authoritative | lineage). */
+  type: string;
+  /** Wire gl:origin.gl:ref.gl:source — the citation string, e.g. 'OIML V 2:1993'. */
+  source: string;
+  /** Wire gl:origin.gl:locality.gl:referenceFrom. */
+  clause: string;
+  /** Wire gl:origin.gl:link. */
+  link: string;
+  /** Wire gl:modification — the prose field (math-previewable). */
+  modification: string;
+}
+
+/** One editable relation entry (wire gl:related item on the concept). */
+export interface RelationForm {
+  /** Wire gl:relationshipType (taxonomy: 50+ relationship types). */
+  type: string;
+  /** Wire gl:ref.gl:source. */
+  source: string;
+  /** Wire gl:ref.gl:id. */
+  id: string;
+  /** Wire gl:target — an author-provided explicit cross-dataset link URL. */
+  target: string;
+}
+
 export interface LocalizationForm {
   designations: DesignationForm[];
   definitions: ContentForm[];
   notes: ContentForm[];
   examples: ContentForm[];
+  sources: SourceForm[];
+}
+
+/** The full edit-form model: the localization groups plus concept-level relations. */
+export interface ConceptForm extends LocalizationForm {
+  relations: RelationForm[];
 }
 
 function asString(value: unknown): string {
@@ -73,8 +129,25 @@ function asString(value: unknown): string {
   return typeof value === 'string' ? value : String(value);
 }
 
+/** The wire entry as a plain record, when it is an object. */
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value != null && typeof value === 'object' ? (value as Record<string, unknown>) : undefined;
+}
+
 function toContentForms(entries: JsonLdContent[] | undefined): ContentForm[] {
   return (entries ?? []).map((entry) => ({ content: asString(entry?.[GL.CONTENT]) }));
+}
+
+/** The source's gl:origin object (object-form only; string forms are unmodeled). */
+function originOf(source: JsonLdSource | undefined): Record<string, unknown> | undefined {
+  return asRecord(source?.[GL.ORIGIN]);
+}
+
+/** The citation source string: object refs carry gl:source; legacy string refs ARE the source. */
+function refSourceOf(origin: Record<string, unknown> | undefined): string {
+  const ref = origin?.[GL.REF];
+  if (typeof ref === 'string') return ref;
+  return asString(asRecord(ref)?.[GL.SOURCE]);
 }
 
 /** Wire localization → editable form model. Missing collections become empty arrays. */
@@ -90,7 +163,35 @@ export function normalizeLocalization(
     definitions: toContentForms(wire?.[GL.DEFINITION]),
     notes: toContentForms(wire?.[GL.NOTES]),
     examples: toContentForms(wire?.[GL.EXAMPLES]),
+    sources: (wire?.[GL.SOURCE] ?? []).map((s) => {
+      const origin = originOf(s);
+      return {
+        type: asString(s?.[GL.SOURCE_TYPE]),
+        source: refSourceOf(origin),
+        clause: asString(asRecord(origin?.[GL.LOCALITY])?.[GL.REFERENCE_FROM]),
+        link: asString(origin?.[GL.LINK]),
+        modification: asString(s?.[GL.MODIFICATION]),
+      };
+    }),
   };
+}
+
+/** Wire concept doc → editable relation model. Missing gl:related becomes an empty array. */
+export function normalizeRelations(wire: JsonLdConcept | null | undefined): RelationForm[] {
+  return relationForms(wire?.[GL.RELATED]);
+}
+
+/** Relation form projection over a wire gl:related array (shared with the diff module). */
+export function relationForms(entries: JsonLdRelated[] | null | undefined): RelationForm[] {
+  return (entries ?? []).map((r) => {
+    const ref = asRecord(r?.[GL.REF]);
+    return {
+      type: asString(r?.[GL.RELATIONSHIP_TYPE]),
+      source: asString(ref?.[GL.SOURCE]),
+      id: asString(ref?.[GL.LOCAL_ID]),
+      target: asString(r?.[GL.TARGET]),
+    };
+  });
 }
 
 /** Wire content entry; the emitter tags every content entry with a JSON-LD @type. */
@@ -122,6 +223,70 @@ function mergeDesignationForms(
   });
 }
 
+/**
+ * Optional scalar write: set when the form carries a value, or when the
+ * original entry carried the key (an explicit clear must land); never
+ * invents an empty key on a fresh entry.
+ */
+function setOptionalScalar(
+  doc: Record<string, unknown>,
+  key: string,
+  original: object | undefined,
+  value: string,
+): void {
+  if (value !== '' || (original != null && key in original)) doc[key] = value;
+}
+
+function mergeSourceForms(original: JsonLdSource[] | undefined, forms: SourceForm[]): JsonLdSource[] {
+  return forms.map((form, i) => {
+    const orig = original?.[i];
+    const origOrigin = asRecord(orig?.[GL.ORIGIN]);
+    const doc: Record<string, unknown> = orig ? { ...orig } : { [GL.TYPE]: 'gl:ConceptSource' };
+    doc[GL.SOURCE_TYPE] = form.type;
+    // The origin citation: managed down to ref.gl:source / locality.gl:referenceFrom /
+    // gl:link; every other origin field survives the positional pairing.
+    const origin: Record<string, unknown> = origOrigin
+      ? { ...origOrigin }
+      : { [GL.TYPE]: 'gl:Citation' };
+    const origRef = origin[GL.REF];
+    const ref: Record<string, unknown> = asRecord(origRef)
+      ? { ...(origRef as Record<string, unknown>) }
+      : typeof origRef === 'string'
+        ? { [GL.SOURCE]: origRef }
+        : { [GL.TYPE]: 'gl:Ref' };
+    ref[GL.SOURCE] = form.source;
+    origin[GL.REF] = ref;
+    // The locality appears when the original had one or the form names a clause;
+    // a fresh locality defaults to the 'clause' locality type.
+    const origLocality = asRecord(origin[GL.LOCALITY]);
+    if (form.clause !== '' || origLocality) {
+      const locality: Record<string, unknown> = origLocality ? { ...origLocality } : { [GL.LOCALITY_TYPE]: 'clause' };
+      locality[GL.REFERENCE_FROM] = form.clause;
+      origin[GL.LOCALITY] = locality;
+    }
+    setOptionalScalar(origin, GL.LINK, origOrigin, form.link);
+    doc[GL.ORIGIN] = origin;
+    setOptionalScalar(doc, GL.MODIFICATION, orig, form.modification);
+    return doc as JsonLdSource;
+  });
+}
+
+function mergeRelationForms(original: JsonLdRelated[] | undefined, forms: RelationForm[]): JsonLdRelated[] {
+  return forms.map((form, i) => {
+    const orig = original?.[i];
+    const doc: Record<string, unknown> = orig ? { ...orig } : { [GL.TYPE]: 'gl:RelatedConcept' };
+    doc[GL.RELATIONSHIP_TYPE] = form.type;
+    // The ref: managed down to gl:source/gl:id; text/external/ellipsis siblings survive.
+    const origRef = asRecord(orig?.[GL.REF]);
+    const ref: Record<string, unknown> = origRef ? { ...origRef } : {};
+    ref[GL.SOURCE] = form.source;
+    ref[GL.LOCAL_ID] = form.id;
+    doc[GL.REF] = ref;
+    setOptionalScalar(doc, GL.TARGET, orig, form.target);
+    return doc as JsonLdRelated;
+  });
+}
+
 function setManagedArray<T>(out: Record<string, unknown>, key: string, original: unknown, merged: T[]): void {
   if (merged.length > 0 || Array.isArray(original)) {
     out[key] = merged;
@@ -133,7 +298,7 @@ function setManagedArray<T>(out: Record<string, unknown>, key: string, original:
 
 /**
  * Editable form model → wire localization. `wire` is the ORIGINAL
- * (pre-edit) localization; only the four managed collections are
+ * (pre-edit) localization; only the five managed collections are
  * replaced, everything else is carried over as-is.
  */
 export function applyLocalization(
@@ -145,11 +310,28 @@ export function applyLocalization(
   const definitions = mergeContentForms(wire?.[GL.DEFINITION], form.definitions);
   const notes = mergeContentForms(wire?.[GL.NOTES], form.notes);
   const examples = mergeContentForms(wire?.[GL.EXAMPLES], form.examples);
+  const sources = mergeSourceForms(wire?.[GL.SOURCE], form.sources);
   setManagedArray(out, GL.DESIGNATION, wire?.[GL.DESIGNATION], designations);
   setManagedArray(out, GL.DEFINITION, wire?.[GL.DEFINITION], definitions);
   setManagedArray(out, GL.NOTES, wire?.[GL.NOTES], notes);
   setManagedArray(out, GL.EXAMPLES, wire?.[GL.EXAMPLES], examples);
+  setManagedArray(out, GL.SOURCE, wire?.[GL.SOURCE], sources);
   return out as JsonLdLocalizedConcept;
+}
+
+/**
+ * Editable relation model → wire concept doc. `wire` is the ORIGINAL
+ * (pre-edit) concept; only `gl:related` is replaced, every other
+ * top-level field (and every per-entry sibling) is carried over as-is.
+ */
+export function applyRelations(
+  wire: JsonLdConcept | null | undefined,
+  form: RelationForm[],
+): JsonLdConcept {
+  const out: Record<string, unknown> = wire ? { ...wire } : {};
+  const relations = mergeRelationForms(wire?.[GL.RELATED], form);
+  setManagedArray(out, GL.RELATED, wire?.[GL.RELATED], relations);
+  return out as JsonLdConcept;
 }
 
 /** First designation term, for proposal titles and labels. */
@@ -173,13 +355,20 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
+/** Structural equality of two form models (or wire fragments) — canonical-JSON based. */
+export function formsEqual(a: unknown, b: unknown): boolean {
+  return canonicalJson(a) === canonicalJson(b);
+}
+
 /**
  * Dirty detection for the edit form (#47 polish): compare the CURRENT
- * form model against the LAST-LOADED snapshot (a normalizeLocalization
- * output). Only the managed fields participate — the snapshot IS the
+ * form model against the LAST-LOADED snapshot (a normalize* output).
+ * Only the managed fields participate — the snapshot IS the
  * managed projection, so unmanaged wire fields are structurally
  * invisible. Key-order-insensitive, so re-building an equal form never
- * counts as an edit.
+ * counts as an edit. The concept-level relations ride the same
+ * comparison once the view composes them into the form model
+ * (ConceptForm).
  */
 export function isDirty(snapshot: LocalizationForm, current: LocalizationForm): boolean {
   return canonicalJson(snapshot) !== canonicalJson(current);

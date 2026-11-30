@@ -477,6 +477,17 @@ editor.edit.entryAria: "entrée {group} {n}"
 editor.edit.addEntry: "Ajouter une entrée {group}…"
 editor.edit.previewLabel: Aperçu
 editor.edit.previewAria: "Aperçu rendu de l'entrée {group} {n}"
+editor.edit.sources: Sources
+editor.edit.addSource: "Ajouter une source…"
+editor.edit.sourceRef: Source
+editor.edit.sourceClause: Clause
+editor.edit.sourceLink: Lien
+editor.edit.sourceModification: Modification
+editor.edit.relations: Relations
+editor.edit.addRelation: "Ajouter une relation…"
+editor.edit.relationRefSource: Source
+editor.edit.relationRefId: "Identifiant de concept"
+editor.edit.relationTarget: "URL cible"
 editor.edit.submit: Soumettre comme proposition
 editor.edit.createdProposal: Proposition
 editor.edit.dirtySwitchConfirm: "Abandonner les modifications non enregistrées et passer à {lang} ?"
@@ -575,7 +586,7 @@ editor.help.view.newBody: "Demande de modification libre : choisissez un registr
 editor.help.view.detailTitle: Révision d'une proposition (/proposals/:id)
 editor.help.view.detailBody: "Le journal des événements et les différences Avant/Après au niveau des champs par rapport au contenu actuel du jeu de données, rendues par le même pipeline de contenu que les pages de concepts (maths, tableaux, listes)."
 editor.help.view.editTitle: Modification de concept (/editor/dataset/:registerId/concept/:conceptId)
-editor.help.view.editBody: "Modifier les désignations, définitions, notes et exemples d'une localisation ; changer de langue pour traduire ; les panneaux de complétude et d'obsolescence montrent ce que porte la localisation cible. Chaque modification est soumise comme un brouillon de proposition."
+editor.help.view.editBody: "Modifier les désignations, définitions, notes, exemples et sources d'une localisation ainsi que les relations du concept ; changer de langue pour traduire ; les panneaux de complétude et d'obsolescence montrent ce que porte la localisation cible. Chaque modification est soumise comme un brouillon de proposition."
 editor.help.view.collectionsTitle: Collections (/collections)
 editor.help.view.collectionsBody: "Organiser un ensemble nommé de références de concepts dans ce navigateur, le restreindre avec une expression de filtre, prévisualiser une transformation par lot et soumettre un brouillon de proposition par registre."
 editor.help.limitsTitle: Limites honnêtes
