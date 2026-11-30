@@ -50,6 +50,12 @@ export const routes: RouteRecordRaw[] = [
     props: true,
   },
   {
+    path: '/dataset/:registerId/diff/:fromEdition/:toEdition',
+    name: 'edition-diff',
+    component: () => import('../views/EditionDiffView.vue'),
+    props: true,
+  },
+  {
     path: '/group/:groupId',
     name: 'group',
     component: () => import('../views/GroupView.vue'),

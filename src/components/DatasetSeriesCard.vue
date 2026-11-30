@@ -8,8 +8,8 @@
  * `theme-dark` class (driven by uiStore.isDark).
  */
 import { computed } from 'vue';
-import { useRouter } from 'vue-router';
-import { useDatasetSeries } from '../composables/useDatasetSeries';
+import { useRouter, type RouteLocationRaw } from 'vue-router';
+import { useDatasetSeries, type DatasetSeriesMember } from '../composables/useDatasetSeries';
 import { useUiStore } from '../stores/ui';
 
 const props = defineProps<{
@@ -25,6 +25,26 @@ const series = computed(() => seriesForActive.value);
 function navigate(registerId: string) {
   if (registerId === props.registerId) return;
   router.push({ name: 'dataset', params: { registerId } });
+}
+
+/**
+ * Edition-diff entry point (ROADMAP 2.7 P1): for the member immediately
+ * previous or next to the active edition (members are year-ascending),
+ * link to /dataset/:registerId/diff/:fromEdition/:toEdition. The diff
+ * always reads older → newer.
+ */
+function compareLink(member: DatasetSeriesMember): RouteLocationRaw | undefined {
+  const s = series.value;
+  if (!s) return undefined;
+  const i = s.members.findIndex((m) => m.id === props.registerId);
+  if (i === -1) return undefined;
+  if (i > 0 && s.members[i - 1]!.id === member.id) {
+    return { name: 'edition-diff', params: { registerId: props.registerId, fromEdition: member.id, toEdition: props.registerId } };
+  }
+  if (i < s.members.length - 1 && s.members[i + 1]!.id === member.id) {
+    return { name: 'edition-diff', params: { registerId: props.registerId, fromEdition: props.registerId, toEdition: member.id } };
+  }
+  return undefined;
 }
 
 function memberBadge(member: { isCurrent: boolean; isActive: boolean; status: string }): string | null {
@@ -84,6 +104,13 @@ function memberBadge(member: { isCurrent: boolean; isActive: boolean; status: st
             {{ memberBadge(member) }}
           </span>
         </button>
+        <router-link
+          v-if="compareLink(member)"
+          :to="compareLink(member)!"
+          class="series-compare"
+        >
+          &#x21C4; compare editions
+        </router-link>
       </li>
     </ol>
   </section>
@@ -201,6 +228,24 @@ function memberBadge(member: { isCurrent: boolean; isActive: boolean; status: st
   background: rgba(184, 147, 90, 0.10);
 }
 .series-button:disabled { cursor: default; }
+
+/* Compare-editions link (ROADMAP 2.7 P1) — sits under the adjacent
+   edition rows, gold to match the card's identity accent. */
+.series-compare {
+  display: inline-block;
+  margin: 0 6px 6px;
+  font-family: 'DM Sans', system-ui, sans-serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--sc-gold-deep);
+  text-decoration: none;
+  border-bottom: 1px dashed transparent;
+}
+.series-compare:hover {
+  border-bottom-color: var(--sc-gold-deep);
+}
 
 .series-year {
   font-family: 'JetBrains Mono', monospace;
