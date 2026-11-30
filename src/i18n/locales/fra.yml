@@ -469,6 +469,9 @@ editor.edit.designations: Désignations
 editor.edit.term: Terme
 editor.edit.normativeStatus: Statut normatif
 editor.edit.type: Type
+editor.edit.grammarGender: Genre
+editor.edit.grammarNumber: Nombre
+editor.edit.partOfSpeech: Nature grammaticale
 editor.edit.notInTaxonomy: (valeur hors taxonomie)
 editor.edit.addDesignation: Ajouter une désignation…
 editor.edit.definitions: Définitions

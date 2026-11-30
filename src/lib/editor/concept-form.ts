@@ -20,11 +20,24 @@
  * `@type`, and anything the form does not model — survives untouched by
  * construction. Within a managed collection, entries are paired by
  * position: an edited entry keeps its original siblings' fields (e.g.
- * `gl:grammarInfo` on a designation, `gl:id` on a source, `gl:citation`
- * on a relation); new entries are emitted fresh, and optional scalar
- * fields that are empty AND absent in the original are not invented
- * (`gl:link`, `gl:modification`, `gl:locality`, `gl:target`,
- * `gl:sourceStatus`).
+ * `gl:id` on a source, `gl:citation` on a relation); new entries are
+ * emitted fresh, and optional scalar fields that are empty AND absent in
+ * the original are not invented (`gl:link`, `gl:modification`,
+ * `gl:locality`, `gl:target`, `gl:sourceStatus`).
+ *
+ * Designation grammar fields (#47): each designation manages the three
+ * string fields the wire's `gl:grammarInfo[0]` entry carries —
+ * `gl:gender`, `gl:number`, `gl:partOfSpeech` (the taxonomies.json SSOT
+ * holds the gender/number/partOfSpeech option groups). The form fields
+ * are single-valued while the wire may shape a value as an array (the
+ * harmonized datasets emit e.g. `gl:number: ["plural"]`), so the apply
+ * side is value-aware: a field the form left untouched keeps its
+ * original wire value VERBATIM (array shape included), an edit writes
+ * the plain string, and a clear lands only when the original entry
+ * carried the key. Siblings inside the managed grammar entry (the
+ * `gl:noun`-style boolean POS flags), grammar entries beyond the first,
+ * and the legacy top-level `gl:gender` on the designation all stay
+ * preserved-only.
  *
  * The glossarist npm model classes are not used here: they round-trip
  * the native snake_case shape and would drop the gl:-prefixed fields
@@ -80,6 +93,17 @@ export const SOURCE_STATUSES: { type: string; label: string }[] = Object.entries
   taxonomies.sourceStatus?.concepts ?? {},
 ).map(([id, concept]) => ({ type: id, label: concept.prefLabel ?? id }));
 
+/** Select options for a designation's grammatical gender (from the taxonomy SSOT: m | f | n | c). */
+export const GRAMMAR_GENDERS: string[] = Object.keys(taxonomies.grammarGender?.concepts ?? {});
+
+/** Select options for a designation's grammatical number (from the taxonomy SSOT: singular | dual | plural). */
+export const GRAMMAR_NUMBERS: string[] = Object.keys(taxonomies.grammarNumber?.concepts ?? {});
+
+/** Select options for a designation's part of speech (from the taxonomy SSOT's six ISO 12620 values). */
+export const GRAMMAR_PARTS_OF_SPEECH: { type: string; label: string }[] = Object.entries(
+  taxonomies.partOfSpeech?.concepts ?? {},
+).map(([id, concept]) => ({ type: id, label: concept.prefLabel ?? id }));
+
 /**
  * Whether `value` is one of a select's option values — string options
  * (NORMATIVE_STATUSES) or `{type}` options (the labeled taxonomy
@@ -111,6 +135,10 @@ export interface DesignationForm {
   normativeStatus: string;
   /** Wire `@type`, e.g. 'gl:Expression'. */
   type: string;
+  /** Managed grammar fields (wire gl:grammarInfo[0]); '' = unset. */
+  gender: string;
+  number: string;
+  partOfSpeech: string;
 }
 
 export interface ContentForm {
@@ -177,6 +205,31 @@ function originOf(source: JsonLdSource | undefined): Record<string, unknown> | u
   return asRecord(source?.[GL.ORIGIN]);
 }
 
+/**
+ * The designation's managed grammar entry: wire `gl:grammarInfo[0]` —
+ * the single-entry shape the harmonized datasets and the emitters
+ * produce (the TBX writer also reads only [0]). Entries beyond the
+ * first stay preserved-only.
+ */
+function grammarEntryOf(designation: JsonLdDesignation | undefined): Record<string, unknown> | undefined {
+  const list = designation?.[GL.GRAMMAR_INFO];
+  return Array.isArray(list) ? asRecord(list[0]) : undefined;
+}
+
+/**
+ * A grammar field's single-string projection: the wire value may be a
+ * string or an array (harmonized YAML `number: [plural]` emits
+ * `gl:number: ["plural"]`) — the form shows the first array element.
+ */
+function grammarStringValue(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) {
+    const first = value.find((v) => typeof v === 'string');
+    return typeof first === 'string' ? first : '';
+  }
+  return '';
+}
+
 /** The citation source string: object refs carry gl:source; legacy string refs ARE the source. */
 function refSourceOf(origin: Record<string, unknown> | undefined): string {
   const ref = origin?.[GL.REF];
@@ -189,11 +242,17 @@ export function normalizeLocalization(
   wire: JsonLdLocalizedConcept | null | undefined,
 ): LocalizationForm {
   return {
-    designations: (wire?.[GL.DESIGNATION] ?? []).map((d) => ({
-      term: asString(d?.[GL.TERM]),
-      normativeStatus: asString(d?.[GL.NORMATIVE_STATUS]),
-      type: asString(d?.[GL.TYPE]) || 'gl:Expression',
-    })),
+    designations: (wire?.[GL.DESIGNATION] ?? []).map((d) => {
+      const grammar = grammarEntryOf(d);
+      return {
+        term: asString(d?.[GL.TERM]),
+        normativeStatus: asString(d?.[GL.NORMATIVE_STATUS]),
+        type: asString(d?.[GL.TYPE]) || 'gl:Expression',
+        gender: grammarStringValue(grammar?.[GL.GENDER]),
+        number: grammarStringValue(grammar?.[GL.NUMBER]),
+        partOfSpeech: grammarStringValue(grammar?.[GL.PART_OF_SPEECH]),
+      };
+    }),
     definitions: toContentForms(wire?.[GL.DEFINITION]),
     notes: toContentForms(wire?.[GL.NOTES]),
     examples: toContentForms(wire?.[GL.EXAMPLES]),
@@ -256,17 +315,64 @@ function mergeContentForms(
   });
 }
 
+/** The managed grammar field keys: wire key ↔ flat form field. */
+const GRAMMAR_FIELDS = [
+  { wire: GL.GENDER, form: 'gender' },
+  { wire: GL.NUMBER, form: 'number' },
+  { wire: GL.PART_OF_SPEECH, form: 'partOfSpeech' },
+] as const;
+
+/**
+ * Manage the grammar fields on one designation (value-aware,
+ * shape-preserving): a field whose form value equals its projection of
+ * the original wire value is left VERBATIM — an untouched form never
+ * rewrites `gl:number: ["plural"]` into a bare string, and a grammar-
+ * less designation never invents `gl:grammarInfo`. An edit writes the
+ * plain string; a clear lands only when the original entry carried the
+ * key (setOptionalScalar's semantics). Siblings inside the managed
+ * entry (the boolean POS flags) and entries beyond the first survive
+ * through the entry/array copies.
+ */
+function mergeGrammarFields(
+  doc: Record<string, unknown>,
+  orig: JsonLdDesignation | undefined,
+  form: DesignationForm,
+): void {
+  const origList = Array.isArray(orig?.[GL.GRAMMAR_INFO])
+    ? [...(orig![GL.GRAMMAR_INFO] as unknown[])]
+    : undefined;
+  const origEntry = grammarEntryOf(orig);
+  const touched = GRAMMAR_FIELDS.some(
+    ({ wire, form: formKey }) => grammarStringValue(origEntry?.[wire]) !== form[formKey],
+  );
+  if (!touched) return;
+  const entry: Record<string, unknown> = origEntry ? { ...origEntry } : {};
+  for (const { wire, form: formKey } of GRAMMAR_FIELDS) {
+    const value = form[formKey];
+    if (value === grammarStringValue(origEntry?.[wire])) continue;
+    if (value !== '') {
+      entry[wire] = value;
+    } else if (origEntry != null && wire in origEntry) {
+      entry[wire] = '';
+    }
+  }
+  const list = origList ?? [];
+  list[0] = entry;
+  doc[GL.GRAMMAR_INFO] = list;
+}
+
 function mergeDesignationForms(
   original: JsonLdDesignation[] | undefined,
   forms: DesignationForm[],
 ): JsonLdDesignation[] {
   return forms.map((form, i) => {
     const orig = original?.[i];
-    const doc: JsonLdDesignation = orig ? { ...orig } : {};
+    const doc: Record<string, unknown> = orig ? { ...orig } : {};
     doc[GL.TYPE] = form.type || 'gl:Expression';
     doc[GL.NORMATIVE_STATUS] = form.normativeStatus;
     doc[GL.TERM] = form.term;
-    return doc;
+    mergeGrammarFields(doc, orig, form);
+    return doc as JsonLdDesignation;
   });
 }
 

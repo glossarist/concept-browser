@@ -988,5 +988,48 @@
         "definition": "Plural grammatical number (more than one item)."
       }
     }
+  },
+  "partOfSpeech": {
+    "scheme": "gloss:pos",
+    "schemeLabel": "Part of Speech",
+    "schemeDefinition": "Part of speech classification for designations (ISO 12620 / TBX). Grammatical category that classifies a word by its syntactic function.",
+    "concepts": {
+      "noun": {
+        "id": "noun",
+        "iri": "https://www.glossarist.org/ontologies/pos/noun",
+        "prefLabel": "noun",
+        "definition": "The designation functions as a noun."
+      },
+      "verb": {
+        "id": "verb",
+        "iri": "https://www.glossarist.org/ontologies/pos/verb",
+        "prefLabel": "verb",
+        "definition": "The designation functions as a verb."
+      },
+      "adj": {
+        "id": "adj",
+        "iri": "https://www.glossarist.org/ontologies/pos/adj",
+        "prefLabel": "adjective",
+        "definition": "The designation functions as an adjective."
+      },
+      "adverb": {
+        "id": "adverb",
+        "iri": "https://www.glossarist.org/ontologies/pos/adverb",
+        "prefLabel": "adverb",
+        "definition": "The designation functions as an adverb."
+      },
+      "preposition": {
+        "id": "preposition",
+        "iri": "https://www.glossarist.org/ontologies/pos/preposition",
+        "prefLabel": "preposition",
+        "definition": "The designation functions as a preposition."
+      },
+      "participle": {
+        "id": "participle",
+        "iri": "https://www.glossarist.org/ontologies/pos/participle",
+        "prefLabel": "participle",
+        "definition": "The designation functions as a participle."
+      }
+    }
   }
 }

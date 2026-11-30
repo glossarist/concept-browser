@@ -146,6 +146,7 @@ const TAXONOMY_MAP = {
   'term-type.ttl': 'termType',
   'grammar-gender.ttl': 'grammarGender',
   'grammar-number.ttl': 'grammarNumber',
+  'part-of-speech.ttl': 'partOfSpeech',
 };
 
 function main() {
