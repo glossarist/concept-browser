@@ -15,7 +15,7 @@
  * fixtures — any mutation throws in strict mode).
  */
 import { describe, expect, it } from 'vitest';
-import { editionDiff, parseLineageFile, unmatchedConcepts, conceptLabel } from '../lib/edition-diff';
+import { editionDiff, parseLineageFile, unmatchedConcepts } from '../lib/edition-diff';
 import type { LineageEdge } from '../lib/edition-diff';
 import type { JsonLdConcept, JsonLdLocalizedConcept } from '../adapters/jsonld-types';
 
@@ -374,17 +374,6 @@ describe('editionDiff — honest-empty state', () => {
     // Honest remainder: with no edges, every concept is unmatched.
     expect(result.unmatchedFrom).toEqual(['1.01']);
     expect(result.unmatchedTo).toEqual(['1.1']);
-  });
-});
-
-describe('conceptLabel', () => {
-  it('joins identifier and first designation term', () => {
-    expect(conceptLabel(VIM_1984_1_01, '1.01')).toBe('1.01 (measurable) quantity');
-  });
-
-  it('falls back to the identifier, then the key', () => {
-    expect(conceptLabel({ 'gl:identifier': '7.3' }, 'k')).toBe('7.3');
-    expect(conceptLabel(undefined, 'k')).toBe('k');
   });
 });
 

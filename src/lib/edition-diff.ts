@@ -120,21 +120,6 @@ function readEdge(row: unknown): LineageEdge | null {
   };
 }
 
-/** Human-readable identity of a wire concept: identifier + primary term. */
-export function conceptLabel(concept: JsonLdConcept | undefined, fallbackId: string): string {
-  if (!concept) return fallbackId;
-  const identifier = String(concept[GL.IDENTIFIER] ?? '').trim();
-  const localized = concept[GL.LOCALIZED_CONCEPT] ?? {};
-  for (const lang of Object.keys(localized)) {
-    const designations = localized[lang]?.[GL.DESIGNATION] ?? [];
-    for (const d of designations) {
-      const term = String(d?.[GL.TERM] ?? '').trim();
-      if (term !== '') return identifier !== '' ? `${identifier} ${term}` : term;
-    }
-  }
-  return identifier !== '' ? identifier : fallbackId;
-}
-
 /** Numeric-aware id order so `1.2` sorts before `1.10`. */
 function compareIds(a: string, b: string): number {
   return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });

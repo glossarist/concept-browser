@@ -72,11 +72,14 @@ function isTruncated(list: string[]): boolean {
   return list.length > UNMATCHED_SHOW_LIMIT;
 }
 
-/** Pair-header label: resolved identifier when present, else the raw uuid. */
+/** Pair-header label: resolved identifier, plus the index designation when one exists. */
 function pairLabel(pair: { fromIdentifier: string; toIdentifier: string; fromUuid: string; toUuid: string }, side: 'from' | 'to'): string {
   const identifier = side === 'from' ? pair.fromIdentifier : pair.toIdentifier;
   const uuid = side === 'from' ? pair.fromUuid : pair.toUuid;
-  return identifier !== '' ? identifier : uuid;
+  const labels = side === 'from' ? fromLabels.value : toLabels.value;
+  const term = labels.get(uuid) ?? '';
+  const base = identifier !== '' ? identifier : uuid;
+  return term !== '' ? `${base} ${term}` : base;
 }
 
 async function loadLineageEdges(toBase: string, fromBase: string): Promise<{ edges: LineageEdge[]; found: boolean; dropped: number }> {
