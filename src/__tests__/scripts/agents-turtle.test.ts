@@ -28,6 +28,14 @@ const AGENT_ROLE_IRIS = {
   publisher: `${AGENT_ROLE_SCHEME}/publisher`,
 };
 
+// Scheme-emission vocabulary (pinned as literals, exactly as
+// glossarist-js's #161 tests pin them — mirror parity).
+const RDFS_LABEL = 'http://www.w3.org/2000/01/rdf-schema#label';
+const SKOS_CONCEPT_SCHEME = 'http://www.w3.org/2004/02/skos/core#ConceptScheme';
+const SKOS_CONCEPT = 'http://www.w3.org/2004/02/skos/core#Concept';
+const SKOS_IN_SCHEME = 'http://www.w3.org/2004/02/skos/core#inScheme';
+const SKOS_HAS_TOP_CONCEPT = 'http://www.w3.org/2004/02/skos/core#hasTopConcept';
+
 describe('buildAgentsTurtle (mjs)', () => {
   it('parses without errors', async () => {
     const ttl = await buildAgentsTurtle([{ name: 'Ada Lovelace' }], 'https://glossarist.org/agent', 'https://glossarist.org/org');
@@ -67,10 +75,13 @@ describe('buildAgentsTurtle (mjs)', () => {
     expect(types).toContain(`${PROV}Organization`);
   });
 
-  it('emits only prefix declarations for an empty input', async () => {
+  it('emits prefixes plus the agent-role scheme for an empty input', async () => {
     const ttl = await buildAgentsTurtle([], 'https://glossarist.org/agent', 'https://glossarist.org/org');
     expect(ttl).toContain('@prefix foaf:');
+    // No agent instance IRIs — but the scheme itself is input-independent
+    // (#161), so agents.ttl is self-contained even with no contributors.
     expect(ttl).not.toContain('<https://glossarist.org/agent/');
+    expect(ttl).toContain(`<${AGENT_ROLE_SCHEME}> a <${SKOS_CONCEPT_SCHEME}>`);
   });
 
   it('throws when agentBase is missing (no hardcoded default)', async () => {
@@ -167,5 +178,88 @@ describe('buildAgentsTurtle (mjs)', () => {
     );
     // This builder's prefix map covers dcterms, so the kept literal is prefixed.
     expect(ttl).toContain('dcterms:description "maintainer"');
+  });
+});
+
+// ── Agent-role ConceptScheme emission (#161 parity with glossarist-js) ──
+
+describe('buildAgentsTurtle scheme emission (#161)', () => {
+  it('emits the skos:ConceptScheme node with its canonical label', async () => {
+    const ttl = await buildAgentsTurtle([{ name: 'Ada Lovelace' }], 'https://glossarist.org/agent', 'https://glossarist.org/org');
+    const store = parse(ttl);
+    expect(store.getObjects(AGENT_ROLE_SCHEME, RDF_TYPE, null).map(q => q.value))
+      .toContain(SKOS_CONCEPT_SCHEME);
+    expect(store.getObjects(AGENT_ROLE_SCHEME, RDFS_LABEL, null).map(q => q.value))
+      .toContain('Agent Role');
+    // Name-as-scheme convention: the scheme node is never the predicate
+    // of its own scheme quads (the gloss:agentRole link role belongs to
+    // instance data from agentsToQuads + ensureAgentRoleQuads).
+    expect([...store].filter(q => q.predicate.value === AGENT_ROLE_PREDICATE && q.subject.value === AGENT_ROLE_SCHEME))
+      .toEqual([]);
+  });
+
+  it('emits all three members: skos:Concept + label + inScheme + hasTopConcept', async () => {
+    const ttl = await buildAgentsTurtle([{ name: 'Ada Lovelace' }], 'https://glossarist.org/agent', 'https://glossarist.org/org');
+    const store = parse(ttl);
+    for (const [name, iri] of Object.entries(AGENT_ROLE_IRIS)) {
+      expect(store.getObjects(iri, RDF_TYPE, null).map(q => q.value), `expected ${name} typed skos:Concept`)
+        .toContain(SKOS_CONCEPT);
+      expect(store.getObjects(iri, RDFS_LABEL, null).map(q => q.value), `expected rdfs:label "${name}"`)
+        .toContain(name);
+      expect(store.getObjects(iri, SKOS_IN_SCHEME, null).map(q => q.value), `expected ${name} skos:inScheme the scheme`)
+        .toContain(AGENT_ROLE_SCHEME);
+      expect(store.getObjects(AGENT_ROLE_SCHEME, SKOS_HAS_TOP_CONCEPT, null).map(q => q.value), `expected skos:hasTopConcept pointing at ${name}`)
+        .toContain(iri);
+    }
+    // The scheme adds exactly 14 quads (2 scheme + 3 members × 4), all
+    // keyed by the scheme or member subjects — instance quads (Ada's
+    // typed agent, the gloss:agentRole link) are not part of the count.
+    const schemeQuadCount = [...store].filter(q =>
+      q.subject.value === AGENT_ROLE_SCHEME ||
+      Object.values(AGENT_ROLE_IRIS).includes(q.subject.value),
+    ).length;
+    expect(schemeQuadCount).toBe(14);
+  });
+
+  it('renders the same emitted-Turtle shape glossarist-js #161 pins', async () => {
+    const ttl = await buildAgentsTurtle([{ name: 'Ada Lovelace' }], 'https://glossarist.org/agent', 'https://glossarist.org/org');
+    // The scheme IRIs have no prefix in this builder's prefix map — full
+    // IRIs, the form glossarist-js's own scheme test asserts (this
+    // glossarist's writer separates subject blocks with single newlines
+    // rather than its newer blank-line style, so the pins are substring
+    // assertions on the same triples).
+    expect(ttl).toContain(`<${AGENT_ROLE_SCHEME}> a <${SKOS_CONCEPT_SCHEME}>`);
+    expect(ttl).toContain(`<${SKOS_HAS_TOP_CONCEPT}> <${AGENT_ROLE_IRIS.contributor}>`);
+    expect(ttl).toContain('"Agent Role"@en');
+    for (const [name, iri] of Object.entries(AGENT_ROLE_IRIS)) {
+      expect(ttl).toContain(`<${iri}> a <${SKOS_CONCEPT}>`);
+      expect(ttl).toContain(`rdfs:label "${name}"@en`);
+      expect(ttl).toContain(`<${SKOS_IN_SCHEME}> <${AGENT_ROLE_SCHEME}>`);
+    }
+  });
+
+  it('is additive and input-independent: identical scheme graph for any contributors', async () => {
+    const empty = parse(await buildAgentsTurtle([], 'https://glossarist.org/agent', 'https://glossarist.org/org'));
+    const withAgents = parse(await buildAgentsTurtle(
+      [
+        { name: 'Ronald Tse', role: 'maintainer' },
+        { name: 'Jane Doe', role: 'Senior Editor' },
+        { name: 'ISO', organization: 'ISO' },
+      ],
+      'https://glossarist.org/agent',
+      'https://glossarist.org/org',
+    ));
+    for (const store of [empty, withAgents]) {
+      expect(store.getObjects(AGENT_ROLE_SCHEME, RDF_TYPE, null).map(q => q.value)).toEqual([SKOS_CONCEPT_SCHEME]);
+      expect(store.getObjects(AGENT_ROLE_SCHEME, RDFS_LABEL, null).map(q => q.value)).toEqual(['Agent Role']);
+      expect(store.getObjects(AGENT_ROLE_SCHEME, SKOS_HAS_TOP_CONCEPT, null).map(q => q.value).sort())
+        .toEqual(Object.values(AGENT_ROLE_IRIS).sort());
+    }
+    // The instance quads ride alongside without duplicating scheme triples.
+    expect(withAgents.getObjects(`${AGENT_ROLE_SCHEME}/maintainer`, RDF_TYPE, null).map(q => q.value))
+      .toEqual([SKOS_CONCEPT]);
+    // The typed role link from #159 still resolves into the same graph…
+    expect(withAgents.getObjects('https://glossarist.org/agent/ronald-tse', AGENT_ROLE_PREDICATE, null).map(q => q.value))
+      .toEqual([AGENT_ROLE_IRIS.maintainer]);
   });
 });

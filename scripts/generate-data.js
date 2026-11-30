@@ -1011,6 +1011,7 @@ import {
   agentsFromContributors,
   agentsToQuads,
   collectQuads as collectQuads4,
+  literal,
   namedNode,
   quad,
   writeTurtle as writeTurtle4
@@ -1024,6 +1025,15 @@ var AGENT_ROLE_IRIS = shared.AGENT_ROLE_IRIS ?? {
   maintainer: `${AGENT_ROLE_SCHEME}/maintainer`,
   publisher: `${AGENT_ROLE_SCHEME}/publisher`
 };
+var AGENT_ROLE_SCHEME_LABEL = "Agent Role";
+var AGENT_ROLE_MEMBER_LABELS = {
+  contributor: "contributor",
+  maintainer: "maintainer",
+  publisher: "publisher"
+};
+var RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+var RDFS_LABEL = "http://www.w3.org/2000/01/rdf-schema#label";
+var SKOS_NS = "http://www.w3.org/2004/02/skos/core#";
 function fallbackAgentRoleIri(role) {
   if (role == null) return void 0;
   const token = String(role).trim().toLowerCase();
@@ -1033,6 +1043,19 @@ function fallbackAgentRoleIri(role) {
   return void 0;
 }
 var agentRoleIri = typeof shared.agentRoleIri === "function" ? shared.agentRoleIri : fallbackAgentRoleIri;
+function* fallbackAgentSchemeQuads() {
+  const schemeSubject = namedNode(AGENT_ROLE_SCHEME);
+  yield quad(schemeSubject, namedNode(RDF_TYPE), namedNode(`${SKOS_NS}ConceptScheme`));
+  yield quad(schemeSubject, namedNode(RDFS_LABEL), literal(AGENT_ROLE_SCHEME_LABEL, "en"));
+  for (const [name, iri] of Object.entries(AGENT_ROLE_IRIS)) {
+    const memberSubject = namedNode(iri);
+    yield quad(memberSubject, namedNode(RDF_TYPE), namedNode(`${SKOS_NS}Concept`));
+    yield quad(memberSubject, namedNode(RDFS_LABEL), literal(AGENT_ROLE_MEMBER_LABELS[name] ?? name, "en"));
+    yield quad(memberSubject, namedNode(`${SKOS_NS}inScheme`), schemeSubject);
+    yield quad(schemeSubject, namedNode(`${SKOS_NS}hasTopConcept`), memberSubject);
+  }
+}
+var agentSchemeQuads = typeof shared.agentsSchemeToQuads === "function" ? () => collectQuads4(shared.agentsSchemeToQuads()) : () => collectQuads4(fallbackAgentSchemeQuads());
 var DCTERMS_DESCRIPTION = "http://purl.org/dc/terms/description";
 function writerPrefixes4() {
   return {
@@ -1072,7 +1095,8 @@ async function buildAgentsTurtle(contributors2, agentBase, orgBase) {
   const agents = agentsFromContributors(contributors2 ?? [], agentBase);
   const quads = collectQuads4(agentsToQuads(agents, { orgBase }));
   ensureAgentRoleQuads(quads, agents);
-  return writeTurtle4(quads, { prefixes: writerPrefixes4() });
+  const schemeQuads = agentSchemeQuads();
+  return writeTurtle4([...quads, ...schemeQuads], { prefixes: writerPrefixes4() });
 }
 
 // scripts/lib/version-turtle.ts
