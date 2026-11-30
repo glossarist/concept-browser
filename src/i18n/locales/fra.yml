@@ -441,6 +441,17 @@ editor.detail.colField: Champ
 editor.detail.colKind: Type
 editor.detail.colBefore: Avant
 editor.detail.colAfter: Après
+editor.detail.history: Historique
+editor.detail.ownRevisions: Révisions de cette proposition
+editor.detail.conceptHistoryTitle: "Historique des changements de {uuid} à travers les propositions"
+editor.detail.colProposal: Proposition
+editor.detail.colDate: Date
+editor.detail.colOp: Opération
+editor.detail.colFields: Champs modifiés
+editor.detail.payloadLevel: "au niveau de la charge utile (détail des champs non calculable à partir des charges stockées)"
+editor.detail.noTimestamps: "le magasin n'expose aucun horodatage pour ces propositions — les lignes suivent l'ordre de listage de l'API"
+editor.detail.noCrossHistory: Aucune proposition de ce registre ne porte de changement sur ce concept.
+editor.detail.lineageSkipped: "{count} proposition(s) n'ont pas pu être chargées — elles sont absentes de l'historique"
 editor.edit.title: "Modifier le concept {id}"
 editor.edit.editsThe: Modifie la
 editor.edit.langToEdit: Langue à modifier
@@ -468,6 +479,10 @@ editor.edit.previewLabel: Aperçu
 editor.edit.previewAria: "Aperçu rendu de l'entrée {group} {n}"
 editor.edit.submit: Soumettre comme proposition
 editor.edit.createdProposal: Proposition
+editor.edit.dirtySwitchConfirm: "Abandonner les modifications non enregistrées et passer à {lang} ?"
+editor.edit.dirtyLeaveConfirm: "Abandonner les modifications non enregistrées et quitter cette page ?"
+editor.edit.dirtyDiscard: Abandonner les modifications
+editor.edit.dirtyStay: Rester
 editor.edit.identityNote: "{message} — l'identité éditoriale arrive avec la liaison de rôle OAuth (réservée aux propriétaires) ; les brouillons peuvent être créés via l'API une fois la liaison établie."
 editor.edit.finePrint: "Note : la traduction de la charge utile structurée (data) en fichiers YAML du jeu de données est une tranche serveur à venir — la proposition stocke la charge utile ; rien n'écrit de fichiers de jeu de données aujourd'hui."
 editor.collections.title: Collections

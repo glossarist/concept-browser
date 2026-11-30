@@ -450,6 +450,17 @@ editor.detail.colField: Field
 editor.detail.colKind: Kind
 editor.detail.colBefore: Before
 editor.detail.colAfter: After
+editor.detail.history: History
+editor.detail.ownRevisions: Revisions of this proposal
+editor.detail.conceptHistoryTitle: "Change history of {uuid} across proposals"
+editor.detail.colProposal: Proposal
+editor.detail.colDate: Date
+editor.detail.colOp: Op
+editor.detail.colFields: Fields changed
+editor.detail.payloadLevel: "payload-level (field detail not computable from the stored payloads)"
+editor.detail.noTimestamps: "the store exposes no timestamps for these proposals — rows follow the API's listing order"
+editor.detail.noCrossHistory: No proposal in this register carries changes to this concept.
+editor.detail.lineageSkipped: "{count} proposal(s) could not be loaded — they are missing from the history"
 editor.edit.title: "Edit concept {id}"
 editor.edit.editsThe: Edits the
 editor.edit.langToEdit: Language to edit
@@ -477,6 +488,10 @@ editor.edit.previewLabel: Preview
 editor.edit.previewAria: "Rendered preview of {group} entry {n}"
 editor.edit.submit: Submit as proposal
 editor.edit.createdProposal: Proposal
+editor.edit.dirtySwitchConfirm: "Discard unsaved edits and switch to {lang}?"
+editor.edit.dirtyLeaveConfirm: "Discard unsaved edits and leave this page?"
+editor.edit.dirtyDiscard: Discard edits
+editor.edit.dirtyStay: Stay
 editor.edit.identityNote: "{message} — editor identity arrives with the OAuth role binding (owner-gated); drafts can be created via the API once bound."
 editor.edit.finePrint: "Fine print: the structured data payload's translation into dataset YAML files is a server-side follow-up slice — the proposal stores the payload; nothing writes dataset files today."
 editor.collections.title: Collections

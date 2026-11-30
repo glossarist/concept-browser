@@ -156,3 +156,31 @@ export function applyLocalization(
 export function primaryTerm(form: LocalizationForm): string {
   return form.designations.find((d) => d.term.trim() !== '')?.term.trim() ?? '';
 }
+
+/**
+ * Canonical JSON: object keys sorted (and `undefined` values dropped) so
+ * structurally-equal plain-data models stringify identically regardless
+ * of construction order. The form model is pure data (strings, arrays,
+ * flat objects), so this is a cheap deterministic deep-equality key.
+ */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>).filter(([, v]) => v !== undefined);
+    entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/**
+ * Dirty detection for the edit form (#47 polish): compare the CURRENT
+ * form model against the LAST-LOADED snapshot (a normalizeLocalization
+ * output). Only the managed fields participate — the snapshot IS the
+ * managed projection, so unmanaged wire fields are structurally
+ * invisible. Key-order-insensitive, so re-building an equal form never
+ * counts as an edit.
+ */
+export function isDirty(snapshot: LocalizationForm, current: LocalizationForm): boolean {
+  return canonicalJson(snapshot) !== canonicalJson(current);
+}
