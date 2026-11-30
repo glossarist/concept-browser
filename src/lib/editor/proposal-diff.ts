@@ -23,14 +23,17 @@
  *
  * Projection: BOTH sides go through `concept-form.ts`
  * `normalizeLocalization` / `normalizeRelations` first, so the diff
- * operates on the SAME managed view the editor edits (slice 2a).
- * Unmanaged wire fields (`gl:dates`, `gl:references`, per-entry
- * siblings like `gl:grammarInfo`, review fields) are invisible to the
- * projection and therefore never appear as diff entries — in particular
- * never as deletions. The known limit: if a payload DROPS an unmanaged
- * field, this managed-view diff cannot see the loss either (the
- * preservation contract in applyLocalization/applyRelations is what
- * prevents that in practice).
+ * operates on the SAME managed view the editor edits (slice 2a). The
+ * designation grammar fields (gender/number/partOfSpeech — the managed
+ * strings inside `gl:grammarInfo[0]`) are part of that projection and
+ * appear as `designations[i].gender`-style sub-field entries; the
+ * preserved-only grammar siblings (boolean POS flags, grammar entries
+ * beyond the first, legacy top-level `gl:gender`) stay invisible, as
+ * do the other unmanaged wire fields (`gl:dates`, `gl:references`,
+ * review fields) — in particular never as deletions. The known limit:
+ * if a payload DROPS an unmanaged field, this managed-view diff cannot
+ * see the loss either (the preservation contract in
+ * applyLocalization/applyRelations is what prevents that in practice).
  *
  * Diff engine: the `glossarist` npm package's diff functions are used
  * where their input shapes fit — `diffList` (LCS alignment) for the
@@ -97,7 +100,14 @@ const SCALAR_FIELDS = [
   { field: 'languageCode', key: GL.LANGUAGE_CODE },
 ] as const;
 
-const DESIGNATION_SUBFIELDS = ['term', 'normativeStatus', 'type'] as const;
+const DESIGNATION_SUBFIELDS = [
+  'term',
+  'normativeStatus',
+  'type',
+  'gender',
+  'number',
+  'partOfSpeech',
+] as const;
 const SOURCE_SUBFIELDS = ['type', 'status', 'source', 'clause', 'link', 'modification'] as const;
 const RELATION_SUBFIELDS = ['type', 'source', 'id', 'target'] as const;
 
@@ -131,6 +141,9 @@ function renderDesignation(value: unknown): string {
   bits.push(d.term || '(no term)');
   if (d.normativeStatus) bits.push(`(${d.normativeStatus})`);
   if (d.type && d.type !== 'gl:Expression') bits.push(`[${d.type.replace(/^gl:/, '')}]`);
+  // Managed grammar fields (gender/number/partOfSpeech), when any is set.
+  const grammar = [d.gender, d.number, d.partOfSpeech].filter((part) => part !== '');
+  if (grammar.length > 0) bits.push(grammar.join('·'));
   return bits.join(' ');
 }
 

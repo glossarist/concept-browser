@@ -104,7 +104,8 @@ var TAXONOMY_MAP = {
   "designation-type.ttl": "designationType",
   "term-type.ttl": "termType",
   "grammar-gender.ttl": "grammarGender",
-  "grammar-number.ttl": "grammarNumber"
+  "grammar-number.ttl": "grammarNumber",
+  "part-of-speech.ttl": "partOfSpeech"
 };
 function main() {
   if (!existsSync(TAXONOMY_DIR)) {

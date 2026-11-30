@@ -6,6 +6,9 @@ import {
   applyRelations,
   DESIGNATION_TYPES,
   formsEqual,
+  GRAMMAR_GENDERS,
+  GRAMMAR_NUMBERS,
+  GRAMMAR_PARTS_OF_SPEECH,
   inSelectOptions,
   isDirty,
   normalizeLocalization,
@@ -68,7 +71,7 @@ describe('editor concept form (#47 slice 2a)', () => {
     const form = normalizeLocalization(VIM_1_1_ENG)
     expect(primaryTerm(form)).toBe('quantity')
     expect(form.designations).toEqual([
-      { term: 'quantity', normativeStatus: 'preferred', type: 'gl:Expression' },
+      { term: 'quantity', normativeStatus: 'preferred', type: 'gl:Expression', gender: '', number: '', partOfSpeech: '' },
     ])
     expect(form.definitions).toHaveLength(1)
     expect(form.notes).toHaveLength(2)
@@ -133,7 +136,7 @@ describe('editor concept form (#47 slice 2a)', () => {
 
   it('builds fresh wire objects for entries added on an absent localization', () => {
     const form: LocalizationForm = {
-      designations: [{ term: 'grandeur', normativeStatus: 'preferred', type: 'gl:Expression' }],
+      designations: [{ term: 'grandeur', normativeStatus: 'preferred', type: 'gl:Expression', gender: '', number: '', partOfSpeech: '' }],
       definitions: [{ content: 'propriété…' }],
       notes: [],
       examples: [{ content: 'e.g. length, l' }],
@@ -155,7 +158,7 @@ describe('editor concept form (#47 slice 2a)', () => {
       'gl:designation': [{ 'gl:term': 'unit' }],
       'gl:definition': [{ 'gl:content': 'a unit' }],
     })
-    expect(sparse.designations).toEqual([{ term: 'unit', normativeStatus: '', type: 'gl:Expression' }])
+    expect(sparse.designations).toEqual([{ term: 'unit', normativeStatus: '', type: 'gl:Expression', gender: '', number: '', partOfSpeech: '' }])
     expect(sparse.definitions).toEqual([{ content: 'a unit' }])
     expect(sparse.notes).toEqual([])
     expect(sparse.examples).toEqual([])
@@ -440,6 +443,147 @@ describe('editor concept form: free-text fallback for out-of-taxonomy select val
   })
 })
 
+describe('editor concept form: designation grammar fields (gl:grammarInfo[0])', () => {
+  // Real wire shapes:
+  //  - cie-2020 concept 17-32-005 carries gl:grammarInfo: [{ gl:number: ["plural"] }]
+  //    (the harmonized datasets emit the taxonomy values as single-element arrays);
+  //  - cie-2020 concept 17-21-027 carries gl:grammarInfo: [{ gl:adj: true }] — a
+  //    boolean POS flag the form preserves but does not manage;
+  //  - glossarist-server's editor-changes fixture carries
+  //    gl:grammarInfo: [{ gl:gender: "m", gl:partOfSpeech: "noun", gl:noun: true }].
+  const CIE_CONES: JsonLdLocalizedConcept = {
+    'gl:designation': [
+      { '@type': 'gl:Expression', 'gl:normativeStatus': 'preferred', 'gl:term': 'cones', 'gl:grammarInfo': [{ 'gl:number': ['plural'] }] },
+    ],
+  }
+  const SERVER_RADAR: JsonLdLocalizedConcept = {
+    'gl:designation': [
+      {
+        '@type': 'gl:Abbreviation',
+        'gl:normativeStatus': 'admitted',
+        'gl:term': 'radar',
+        'gl:grammarInfo': [{ 'gl:gender': 'm', 'gl:partOfSpeech': 'noun', 'gl:noun': true }],
+      },
+    ],
+  }
+
+  it('reads the managed grammar strings from gl:grammarInfo[0] (string and array wire forms)', () => {
+    const cones = normalizeLocalization(CIE_CONES)
+    expect(cones.designations[0]).toEqual({
+      term: 'cones', normativeStatus: 'preferred', type: 'gl:Expression',
+      gender: '', number: 'plural', partOfSpeech: '',
+    })
+    const radar = normalizeLocalization(SERVER_RADAR)
+    expect(radar.designations[0]).toEqual({
+      term: 'radar', normativeStatus: 'admitted', type: 'gl:Abbreviation',
+      gender: 'm', number: '', partOfSpeech: 'noun',
+    })
+  })
+
+  it('round-trips untouched grammar (array wire shape included) without adding or dropping keys', () => {
+    expect(applyLocalization(CIE_CONES, normalizeLocalization(CIE_CONES))).toEqual(CIE_CONES)
+    expect(applyLocalization(SERVER_RADAR, normalizeLocalization(SERVER_RADAR))).toEqual(SERVER_RADAR)
+  })
+
+  it('preserves boolean POS flags and grammar entries beyond the first through a managed edit', () => {
+    const wire: JsonLdLocalizedConcept = {
+      'gl:designation': [
+        {
+          '@type': 'gl:Expression',
+          'gl:term': 'deck',
+          'gl:grammarInfo': [
+            { 'gl:gender': 'm', 'gl:noun': true, 'gl:usage_note': 'kept sibling' },
+            { 'gl:number': ['plural'] },
+          ],
+        },
+      ],
+    }
+    const form = normalizeLocalization(wire)
+    expect(form.designations[0]!.number).toBe('') // entry [1] is preserved-only, never projected
+    form.designations[0]!.gender = 'f'
+    form.designations[0]!.partOfSpeech = 'verb'
+    const out = applyLocalization(wire, form)
+    expect(out['gl:designation']![0]!['gl:grammarInfo']).toEqual([
+      // Entry [0]: managed fields landed as plain strings; the boolean flag
+      // and the unknown sibling survived the positional pairing.
+      { 'gl:gender': 'f', 'gl:noun': true, 'gl:usage_note': 'kept sibling', 'gl:partOfSpeech': 'verb' },
+      // Entry [1]: preserved verbatim.
+      { 'gl:number': ['plural'] },
+    ])
+  })
+
+  it('rewrites an untouched array value only when the field is actually edited', () => {
+    const form = normalizeLocalization(CIE_CONES)
+    form.designations[0]!.term = 'cones (optical)'
+    // The term edit must not canonicalize gl:number's array into a string.
+    const out = applyLocalization(CIE_CONES, form)
+    expect(out['gl:designation']![0]!['gl:grammarInfo']).toEqual([{ 'gl:number': ['plural'] }])
+    // An actual edit writes the plain string.
+    form.designations[0]!.number = 'singular'
+    expect(applyLocalization(CIE_CONES, form)['gl:designation']![0]!['gl:grammarInfo']).toEqual([
+      { 'gl:number': 'singular' },
+    ])
+  })
+
+  it('invents no grammar keys on grammar-less designations; fresh grammar carries only non-empty keys', () => {
+    // Untouched grammar-less designation: no gl:grammarInfo invented.
+    expect(applyLocalization(VIM_1_1_ENG, normalizeLocalization(VIM_1_1_ENG))).toEqual(VIM_1_1_ENG)
+    const noGrammar = normalizeLocalization(null)
+    noGrammar.designations.push({ term: 'grandeurs', normativeStatus: 'preferred', type: 'gl:Expression', gender: '', number: '', partOfSpeech: '' })
+    expect('gl:grammarInfo' in applyLocalization(undefined, noGrammar)['gl:designation']![0]!).toBe(false)
+    // Fresh grammar on a grammar-less designation: only non-empty keys land.
+    const form = normalizeLocalization(null)
+    form.designations.push({ term: 'radar', normativeStatus: 'admitted', type: 'gl:Expression', gender: 'm', number: '', partOfSpeech: 'noun' })
+    expect(applyLocalization(undefined, form)['gl:designation']![0]!['gl:grammarInfo']).toEqual([
+      { 'gl:gender': 'm', 'gl:partOfSpeech': 'noun' },
+    ])
+  })
+
+  it('lands explicit grammar clears as empty strings only when the original carried the key', () => {
+    const form = normalizeLocalization(SERVER_RADAR)
+    form.designations[0]!.gender = '' // original carried gl:gender — the clear lands
+    form.designations[0]!.number = '' // original never carried gl:number — nothing invented
+    const out = applyLocalization(SERVER_RADAR, form)
+    const entry = (out['gl:designation']![0]!['gl:grammarInfo'] as Record<string, unknown>[])[0]!
+    expect(entry['gl:gender']).toBe('')
+    expect('gl:number' in entry).toBe(false)
+  })
+
+  it('preserves out-of-taxonomy grammar values on round-trip (never dropped or coerced)', () => {
+    const wire: JsonLdLocalizedConcept = {
+      'gl:designation': [
+        {
+          '@type': 'gl:Expression',
+          'gl:normativeStatus': 'preferred',
+          'gl:term': 'kunde',
+          'gl:grammarInfo': [{ 'gl:gender': 'neutrum', 'gl:number': ['dual'] }],
+        },
+      ],
+    }
+    const form = normalizeLocalization(wire)
+    expect(form.designations[0]!.gender).toBe('neutrum')
+    expect(needsFallback(GRAMMAR_GENDERS, form.designations[0]!.gender)).toBe(true)
+    expect(applyLocalization(wire, form)).toEqual(wire)
+    // Even after an unrelated edit, the out-of-taxonomy value survives.
+    form.designations[0]!.term = 'Kunden'
+    expect(applyLocalization(wire, form)['gl:designation']![0]!['gl:grammarInfo']).toEqual([
+      { 'gl:gender': 'neutrum', 'gl:number': ['dual'] },
+    ])
+  })
+
+  it('derives grammar select options from the taxonomy SSOT and covers the fixture values', () => {
+    expect(GRAMMAR_GENDERS).toEqual(['m', 'f', 'n', 'c'])
+    expect(GRAMMAR_NUMBERS).toEqual(['singular', 'dual', 'plural'])
+    expect(GRAMMAR_PARTS_OF_SPEECH.map((p) => p.type)).toEqual(['noun', 'verb', 'adj', 'adverb', 'preposition', 'participle'])
+    // Labels come from the SSOT (concept-model ontologies/taxonomies/part-of-speech.ttl).
+    expect(GRAMMAR_PARTS_OF_SPEECH.find((p) => p.type === 'adj')?.label).toBe('adjective')
+    expect(inSelectOptions(GRAMMAR_GENDERS, 'm')).toBe(true)
+    expect(inSelectOptions(GRAMMAR_NUMBERS, 'plural')).toBe(true)
+    expect(inSelectOptions(GRAMMAR_PARTS_OF_SPEECH, 'noun')).toBe(true)
+    expect(inSelectOptions(GRAMMAR_PARTS_OF_SPEECH, 'clause')).toBe(false)
+  })
+})
+
 describe('editor concept form: relations (gl:related, concept level)', () => {
   const concept: JsonLdConcept = {
     '@id': 'https://oimlsmart.github.io/vocab/dataset/vim-2012/concept/1.1',
@@ -687,5 +831,120 @@ describe('ConceptEditView free-text select fallback', () => {
     await wrapper.find('select').setValue('fra')
     await flushPromises()
     expect(wrapper.find('.dirty-confirm').exists()).toBe(false)
+  })
+})
+
+describe('ConceptEditView designation grammar fields', () => {
+  const mockFetch = vi.fn()
+
+  const routes: RouteRecordRaw[] = [
+    { path: '/', name: 'home', component: { template: '<div />' } },
+    { path: '/edit/:registerId/:conceptId', name: 'edit', component: ConceptEditView, props: true },
+  ]
+
+  /**
+   * Wire doc mirroring the real grammar shapes: designation[0] carries
+   * the array-form number (cie-2020) plus a gender and an
+   * out-of-taxonomy partOfSpeech; designation[1] is grammar-less
+   * (vim-2012 1.1's shape).
+   */
+  const GRAMMAR_DOC: JsonLdConcept = {
+    '@id': 'https://example.invalid/cie-2020/concept/17-22-002',
+    '@type': 'gl:Concept',
+    'gl:identifier': '17-22-002',
+    'gl:localizedConcept': {
+      eng: {
+        'gl:languageCode': 'eng',
+        'gl:designation': [
+          {
+            '@type': 'gl:Expression',
+            'gl:normativeStatus': 'preferred',
+            'gl:term': 'cones',
+            'gl:grammarInfo': [{ 'gl:gender': 'f', 'gl:number': ['plural'], 'gl:partOfSpeech': 'substantive' }],
+          },
+          { '@type': 'gl:Expression', 'gl:normativeStatus': 'preferred', 'gl:term': 'cone' },
+        ],
+      },
+      fra: { 'gl:languageCode': 'fra' },
+    },
+  }
+
+  function jsonOk(body: unknown): Response {
+    return { ok: true, status: 200, json: async () => body } as unknown as Response
+  }
+
+  beforeEach(() => {
+    mockFetch.mockReset()
+    mockFetch.mockImplementation(async (url: string | URL | Request) => {
+      const target = String(url instanceof Request ? url.url : url)
+      if (target.includes('/concepts/17-22-002.json')) return jsonOk(GRAMMAR_DOC)
+      return { ok: false, status: 404 } as Response // manifest.json is optional
+    })
+    vi.stubGlobal('fetch', mockFetch)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  async function mountEdit() {
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    router.push('/edit/cie-2020/17-22-002')
+    await router.isReady()
+    const wrapper = mount(
+      { template: '<RouterView />' },
+      { global: { plugins: [router] } },
+    )
+    await flushPromises()
+    return wrapper
+  }
+
+  function grammarSelects(
+    wrapper: Awaited<ReturnType<typeof mountEdit>>,
+    index: number,
+  ) {
+    return wrapper.findAll('.designation')[index]!.findAll('.designation-grammar select')
+  }
+
+  it('renders the three grammar selects under each designation with the wire values pre-filled', async () => {
+    const wrapper = await mountEdit()
+    const first = grammarSelects(wrapper, 0)
+    expect(first).toHaveLength(3)
+    expect((first[0]!.element as HTMLSelectElement).value).toBe('f')
+    expect((first[1]!.element as HTMLSelectElement).value).toBe('plural')
+    // Out-of-taxonomy partOfSpeech: the select stays blank AND the #281
+    // fallback input carries the value — nothing looks lost.
+    expect((first[2]!.element as HTMLSelectElement).value).toBe('')
+    const fallback = wrapper.findAll('.designation')[0]!.find('.designation-grammar .taxonomy-fallback')
+    expect((fallback.element as HTMLInputElement).value).toBe('substantive')
+    expect(wrapper.findAll('.designation')[0]!.find('.designation-grammar .taxonomy-note').text())
+      .toBe('(value not in taxonomy)')
+    // The grammar-less designation renders the same three selects, unset.
+    const second = grammarSelects(wrapper, 1)
+    expect(second).toHaveLength(3)
+    for (const select of second) {
+      expect((select.element as HTMLSelectElement).value).toBe('')
+    }
+    expect(wrapper.findAll('.designation')[1]!.find('.designation-grammar .taxonomy-fallback').exists()).toBe(false)
+  })
+
+  it('a grammar edit arms the dirty guard; untouched grammar never does', async () => {
+    // Loading grammar values (out-of-taxonomy included) is not an edit:
+    // switching language is not vetoed.
+    const pristine = await mountEdit()
+    expect(pristine.find('.dirty-confirm').exists()).toBe(false)
+    await pristine.find('.lang-select').setValue('fra')
+    await flushPromises()
+    expect(pristine.find('.dirty-confirm').exists()).toBe(false)
+
+    // A grammar select edit lands in the model — the next language
+    // switch is vetoed by the inline confirm row.
+    const wrapper = await mountEdit()
+    await grammarSelects(wrapper, 0)[1]!.setValue('dual')
+    await flushPromises()
+    await wrapper.find('.lang-select').setValue('fra')
+    await flushPromises()
+    expect(wrapper.find('.dirty-confirm').exists()).toBe(true)
+    expect(wrapper.find('.dirty-confirm').text()).toContain('switch to fra')
   })
 })

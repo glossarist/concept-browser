@@ -4,6 +4,9 @@ import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { createProposalDraft, ProblemError } from '../../lib/editor/proposals-api'
 import {
   DESIGNATION_TYPES,
+  GRAMMAR_GENDERS,
+  GRAMMAR_NUMBERS,
+  GRAMMAR_PARTS_OF_SPEECH,
   isDirty,
   needsFallback,
   normalizeLocalization,
@@ -185,6 +188,9 @@ function addDesignation(): void {
     term: '',
     normativeStatus: NORMATIVE_STATUSES[0] ?? 'preferred',
     type: DESIGNATION_TYPES[0]?.type ?? 'gl:Expression',
+    gender: '',
+    number: '',
+    partOfSpeech: '',
   })
 }
 function removeDesignation(i: number): void {
@@ -361,6 +367,42 @@ async function submit(): Promise<void> {
               </template>
             </label>
             <button type="button" class="remove" @click="removeDesignation(i)">{{ t('editor.common.remove') }}</button>
+            <!-- Grammar fields (#47): the managed strings inside the
+                 designation's gl:grammarInfo[0] entry — only the groups
+                 the wire shape supports (gender/number/partOfSpeech;
+                 the boolean POS flags and extra grammar entries stay
+                 preserved-only). Unset fields render blank; a wire
+                 value outside its taxonomy gets the #281 free-text
+                 fallback like every other taxonomy select. -->
+            <div class="designation-grammar">
+              <label>{{ t('editor.edit.grammarGender') }}
+                <select v-model="d.gender">
+                  <option v-for="g in GRAMMAR_GENDERS" :key="g" :value="g">{{ g }}</option>
+                </select>
+                <template v-if="needsFallback(GRAMMAR_GENDERS, d.gender)">
+                  <input v-model="d.gender" type="text" class="taxonomy-fallback" :aria-label="t('editor.edit.grammarGender')" />
+                  <span class="taxonomy-note">{{ t('editor.edit.notInTaxonomy') }}</span>
+                </template>
+              </label>
+              <label>{{ t('editor.edit.grammarNumber') }}
+                <select v-model="d.number">
+                  <option v-for="n in GRAMMAR_NUMBERS" :key="n" :value="n">{{ n }}</option>
+                </select>
+                <template v-if="needsFallback(GRAMMAR_NUMBERS, d.number)">
+                  <input v-model="d.number" type="text" class="taxonomy-fallback" :aria-label="t('editor.edit.grammarNumber')" />
+                  <span class="taxonomy-note">{{ t('editor.edit.notInTaxonomy') }}</span>
+                </template>
+              </label>
+              <label>{{ t('editor.edit.partOfSpeech') }}
+                <select v-model="d.partOfSpeech">
+                  <option v-for="p in GRAMMAR_PARTS_OF_SPEECH" :key="p.type" :value="p.type">{{ p.label }}</option>
+                </select>
+                <template v-if="needsFallback(GRAMMAR_PARTS_OF_SPEECH, d.partOfSpeech)">
+                  <input v-model="d.partOfSpeech" type="text" class="taxonomy-fallback" :aria-label="t('editor.edit.partOfSpeech')" />
+                  <span class="taxonomy-note">{{ t('editor.edit.notInTaxonomy') }}</span>
+                </template>
+              </label>
+            </div>
           </div>
           <button type="button" @click="addDesignation()">{{ t('editor.edit.addDesignation') }}</button>
         </fieldset>
@@ -483,6 +525,7 @@ async function submit(): Promise<void> {
 fieldset { border: 1px solid var(--border-color, #ddd); border-radius: 6px; margin: 1rem 0; padding: 0.8rem; }
 legend { font-weight: 600; padding: 0 0.4rem; }
 .designation { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 0.6rem; align-items: end; margin-bottom: 0.6rem; }
+.designation-grammar { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.6rem; align-items: end; }
 .content-entry { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; gap: 0.6rem; align-items: start; margin-bottom: 0.6rem; }
 .content-entry textarea { grid-column: 1; grid-row: 1; }
 .content-entry .entry-preview { grid-column: 1; grid-row: 2; }

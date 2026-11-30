@@ -412,3 +412,108 @@ describe('proposal review diff: sources and relations (#47 sources/relations sli
     expect(diff.entries).toEqual([])
   })
 })
+
+describe('proposal review diff: designation grammar fields', () => {
+  /**
+   * Grammar-carrying wire (real shapes: gender/partOfSpeech strings as
+   * in glossarist-server's editor-changes fixture, the array-form
+   * number as in cie-2020's harmonized data).
+   */
+  const GRAMMAR_ENG: JsonLdLocalizedConcept = {
+    ...VIM_1_1_ENG,
+    'gl:designation': [
+      {
+        '@type': 'gl:Expression',
+        'gl:normativeStatus': 'preferred',
+        'gl:term': 'quantity',
+        'gl:grammarInfo': [{ 'gl:gender': 'm', 'gl:number': ['singular'], 'gl:partOfSpeech': 'noun', 'gl:noun': true }],
+      },
+    ],
+  }
+
+  it('reports managed grammar edits as per-sub-field changed entries', () => {
+    const form = normalizeLocalization(GRAMMAR_ENG)
+    form.designations[0]!.gender = 'f'
+    form.designations[0]!.number = 'plural'
+    form.designations[0]!.partOfSpeech = 'verb'
+    const data = applyLocalization(GRAMMAR_ENG, form)
+    const diff = diffProposalChange({ op: 'update', uuid: '1.1', data }, GRAMMAR_ENG)
+    expect(diff.entries).toEqual([
+      { field: 'designations[0].gender', before: 'm', after: 'f', kind: 'changed' },
+      { field: 'designations[0].number', before: 'singular', after: 'plural', kind: 'changed' },
+      { field: 'designations[0].partOfSpeech', before: 'noun', after: 'verb', kind: 'changed' },
+    ])
+  })
+
+  it('produces no grammar entries for untouched grammar (array wire shape included)', () => {
+    // A term edit only — the untouched grammar fields (and the preserved
+    // boolean POS flag) stay invisible to the diff.
+    const form = normalizeLocalization(GRAMMAR_ENG)
+    form.designations[0]!.term = 'measurable property'
+    const data = applyLocalization(GRAMMAR_ENG, form)
+    const diff = diffProposalChange({ op: 'update', uuid: '1.1', data }, GRAMMAR_ENG)
+    expect(diff.entries).toEqual([
+      { field: 'designations[0].term', before: 'quantity', after: 'measurable property', kind: 'changed' },
+    ])
+  })
+
+  it('reports grammar-only additions and clears', () => {
+    // Grammar added on a designation that had none.
+    const form = normalizeLocalization(VIM_1_1_ENG)
+    form.designations[0]!.gender = 'n'
+    const added = diffProposalChange(
+      { op: 'update', uuid: '1.1', data: applyLocalization(VIM_1_1_ENG, form) },
+      VIM_1_1_ENG,
+    )
+    expect(added.entries).toEqual([
+      { field: 'designations[0].gender', before: '', after: 'n', kind: 'changed' },
+    ])
+
+    // A managed grammar field cleared to '' (the original carried the key).
+    const cleared = normalizeLocalization(GRAMMAR_ENG)
+    cleared.designations[0]!.partOfSpeech = ''
+    const removed = diffProposalChange(
+      { op: 'update', uuid: '1.1', data: applyLocalization(GRAMMAR_ENG, cleared) },
+      GRAMMAR_ENG,
+    )
+    expect(removed.entries).toEqual([
+      { field: 'designations[0].partOfSpeech', before: 'noun', after: '', kind: 'changed' },
+    ])
+  })
+
+  it('renders grammar on added/removed designation entries', () => {
+    // Added: a grammar-carrying designation appended after the anchor.
+    const withNewcomer = normalizeLocalization(GRAMMAR_ENG)
+    withNewcomer.designations.push({
+      term: 'grandeur', normativeStatus: 'admitted', type: 'gl:Expression', gender: 'f', number: '', partOfSpeech: 'adj',
+    })
+    const added = diffProposalChange(
+      { op: 'update', uuid: '1.1', data: applyLocalization(GRAMMAR_ENG, withNewcomer) },
+      GRAMMAR_ENG,
+    )
+    expect(added.entries).toEqual([
+      {
+        field: 'designations[1]',
+        before: '',
+        after: 'grandeur (admitted) f·adj',
+        kind: 'added',
+      },
+    ])
+
+    // Removed: the grammar-carrying designation dropped.
+    const withoutGrammar = normalizeLocalization(GRAMMAR_ENG)
+    withoutGrammar.designations.splice(0, 1)
+    const removed = diffProposalChange(
+      { op: 'update', uuid: '1.1', data: applyLocalization(GRAMMAR_ENG, withoutGrammar) },
+      GRAMMAR_ENG,
+    )
+    expect(removed.entries).toEqual([
+      {
+        field: 'designations[0]',
+        before: 'quantity (preferred) m·singular·noun',
+        after: '',
+        kind: 'removed',
+      },
+    ])
+  })
+})
