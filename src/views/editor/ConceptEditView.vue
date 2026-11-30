@@ -5,11 +5,13 @@ import { createProposalDraft, ProblemError } from '../../lib/editor/proposals-ap
 import {
   DESIGNATION_TYPES,
   isDirty,
+  needsFallback,
   normalizeLocalization,
   normalizeRelations,
   NORMATIVE_STATUSES,
   primaryTerm,
   RELATIONSHIP_TYPES,
+  SOURCE_STATUSES,
   SOURCE_TYPES,
   type ConceptForm,
 } from '../../lib/editor/concept-form'
@@ -210,6 +212,7 @@ function removeEntry(key: ContentGroupKey, i: number): void {
 function addSource(): void {
   form.value.sources.push({
     type: SOURCE_TYPES[0]?.type ?? 'authoritative',
+    status: '',
     source: '',
     clause: '',
     link: '',
@@ -333,17 +336,29 @@ async function submit(): Promise<void> {
 
         <fieldset>
           <legend>{{ t('editor.edit.designations') }}</legend>
+          <!-- Taxonomy selects carry a free-text fallback: a wire value
+               outside the taxonomy renders the select PLUS a pre-filled
+               inline input (see the sources group comment) — never a
+               silently blank select. -->
           <div v-for="(d, i) in form.designations" :key="i" class="designation">
             <label>{{ t('editor.edit.term') }} <input v-model="d.term" type="text" required /></label>
             <label>{{ t('editor.edit.normativeStatus') }}
               <select v-model="d.normativeStatus">
                 <option v-for="s in NORMATIVE_STATUSES" :key="s" :value="s">{{ s }}</option>
               </select>
+              <template v-if="needsFallback(NORMATIVE_STATUSES, d.normativeStatus)">
+                <input v-model="d.normativeStatus" type="text" class="taxonomy-fallback" :aria-label="t('editor.edit.normativeStatus')" />
+                <span class="taxonomy-note">{{ t('editor.edit.notInTaxonomy') }}</span>
+              </template>
             </label>
             <label>{{ t('editor.edit.type') }}
               <select v-model="d.type">
                 <option v-for="dt in DESIGNATION_TYPES" :key="dt.type" :value="dt.type">{{ dt.label }}</option>
               </select>
+              <template v-if="needsFallback(DESIGNATION_TYPES, d.type)">
+                <input v-model="d.type" type="text" class="taxonomy-fallback" :aria-label="t('editor.edit.type')" />
+                <span class="taxonomy-note">{{ t('editor.edit.notInTaxonomy') }}</span>
+              </template>
             </label>
             <button type="button" class="remove" @click="removeDesignation(i)">{{ t('editor.common.remove') }}</button>
           </div>
@@ -374,7 +389,14 @@ async function submit(): Promise<void> {
 
         <!-- Sources (#47): one entry per gl:source item on the localization.
              The modification field is prose — it gets the same math/content
-             preview as the content groups; the citation fields are structured. -->
+             preview as the content groups; the citation fields are structured.
+             Free-text select fallback: when a wire value is outside its
+             taxonomy (e.g. an emitter fallback type, a status the SSOT does
+             not know), the select would render blank and the value could
+             look lost. Instead the select stays AND an inline free-text
+             input pre-filled with the current value is shown with a
+             "(value not in taxonomy)" hint — both bind the same field, so
+             the value round-trips either way. Nothing is dropped or coerced. -->
         <fieldset>
           <legend>{{ t('editor.edit.sources') }}</legend>
           <div v-for="(s, i) in form.sources" :key="i" class="source-entry">
@@ -382,9 +404,22 @@ async function submit(): Promise<void> {
               <select v-model="s.type">
                 <option v-for="st in SOURCE_TYPES" :key="st.type" :value="st.type">{{ st.label }}</option>
               </select>
+              <template v-if="needsFallback(SOURCE_TYPES, s.type)">
+                <input v-model="s.type" type="text" class="taxonomy-fallback" :aria-label="t('editor.edit.type')" />
+                <span class="taxonomy-note">{{ t('editor.edit.notInTaxonomy') }}</span>
+              </template>
             </label>
             <label>{{ t('editor.edit.sourceRef') }} <input v-model="s.source" type="text" /></label>
             <label>{{ t('editor.edit.sourceClause') }} <input v-model="s.clause" type="text" /></label>
+            <label>{{ t('editor.edit.sourceStatus') }}
+              <select v-model="s.status">
+                <option v-for="st in SOURCE_STATUSES" :key="st.type" :value="st.type">{{ st.label }}</option>
+              </select>
+              <template v-if="needsFallback(SOURCE_STATUSES, s.status)">
+                <input v-model="s.status" type="text" class="taxonomy-fallback" :aria-label="t('editor.edit.sourceStatus')" />
+                <span class="taxonomy-note">{{ t('editor.edit.notInTaxonomy') }}</span>
+              </template>
+            </label>
             <label>{{ t('editor.edit.sourceLink') }} <input v-model="s.link" type="text" /></label>
             <button type="button" class="remove" @click="removeSource(i)">{{ t('editor.common.remove') }}</button>
             <label class="source-modification">{{ t('editor.edit.sourceModification') }}
@@ -413,6 +448,10 @@ async function submit(): Promise<void> {
               <select v-model="r.type">
                 <option v-for="rt in RELATIONSHIP_TYPES" :key="rt.type" :value="rt.type">{{ rt.label }}</option>
               </select>
+              <template v-if="needsFallback(RELATIONSHIP_TYPES, r.type)">
+                <input v-model="r.type" type="text" class="taxonomy-fallback" :aria-label="t('editor.edit.type')" />
+                <span class="taxonomy-note">{{ t('editor.edit.notInTaxonomy') }}</span>
+              </template>
             </label>
             <label>{{ t('editor.edit.relationRefSource') }} <input v-model="r.source" type="text" /></label>
             <label>{{ t('editor.edit.relationRefId') }} <input v-model="r.id" type="text" /></label>
@@ -448,13 +487,15 @@ legend { font-weight: 600; padding: 0 0.4rem; }
 .content-entry textarea { grid-column: 1; grid-row: 1; }
 .content-entry .entry-preview { grid-column: 1; grid-row: 2; }
 .content-entry .remove { grid-column: 2; grid-row: 1 / span 2; }
-.source-entry { display: grid; grid-template-columns: 2fr 1fr 1fr 2fr auto; gap: 0.6rem; align-items: end; margin-bottom: 0.6rem; }
-.source-entry .source-modification { grid-column: 1 / span 4; }
+.source-entry { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 2fr auto; gap: 0.6rem; align-items: end; margin-bottom: 0.6rem; }
+.source-entry .source-modification { grid-column: 1 / span 5; }
 .source-entry .source-modification textarea { width: 100%; }
-.source-entry .entry-preview { grid-column: 1 / span 4; }
-.source-entry .remove { grid-column: 5; grid-row: 1 / span 3; }
+.source-entry .entry-preview { grid-column: 1 / span 5; }
+.source-entry .remove { grid-column: 6; grid-row: 1 / span 3; }
 .relation-entry { display: grid; grid-template-columns: 2fr 1fr 1fr 2fr auto; gap: 0.6rem; align-items: end; margin-bottom: 0.6rem; }
 .relation-entry .remove { grid-column: 5; }
+.taxonomy-note { display: block; font-size: 0.75rem; color: var(--warning-fg, #b80); }
+.taxonomy-fallback { width: 100%; font: inherit; }
 .entry-preview { border: 1px dashed var(--border-color, #ddd); border-radius: 4px; padding: 0.5rem 0.7rem; background: var(--preview-bg, #fafafa); }
 .preview-label { display: block; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted-fg, #666); margin-bottom: 0.3rem; }
 .preview-body :deep(.concept-table) { border-collapse: collapse; }

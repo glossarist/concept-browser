@@ -7,7 +7,7 @@ describe('OntologyRegistry', () => {
     expect(ontology.getAll('entryStatus').length).toBe(4);
     expect(ontology.getAll('normativeStatus').length).toBe(4);
     expect(ontology.getAll('sourceType').length).toBe(2);
-    expect(ontology.getAll('sourceStatus').length).toBe(10);
+    expect(ontology.getAll('sourceStatus').length).toBe(12);
     expect(ontology.getAll('relationshipType').length).toBe(54);
     expect(ontology.getAll('designationType').length).toBe(5);
     expect(ontology.getAll('termType').length).toBe(24);
@@ -40,7 +40,7 @@ describe('OntologyRegistry', () => {
     for (const gender of ['m', 'f', 'n', 'c']) {
       expect(ontology.getDefinition('grammarGender', gender)).toBeTruthy();
     }
-    for (const status of ['identical', 'similar', 'modified', 'restyle', 'context_added', 'generalisation', 'specialisation', 'unspecified', 'related', 'not_equal']) {
+    for (const status of ['identical', 'similar', 'modified', 'restyle', 'context_added', 'generalisation', 'specialisation', 'unspecified', 'related', 'not_equal', 'restyled', 'adapted']) {
       expect(ontology.getDefinition('sourceStatus', status)).toBeTruthy();
     }
   });

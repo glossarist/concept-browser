@@ -38,7 +38,14 @@ import type {
   JsonLdConcept,
   JsonLdLocalizedConcept,
 } from '../../adapters/jsonld-types';
-import { applyLocalization, normalizeLocalization } from './concept-form';
+import {
+  applyLocalization,
+  applyRelations,
+  isConceptDoc,
+  normalizeLocalization,
+  normalizeRelations,
+} from './concept-form';
+import type { RelationForm } from './concept-form';
 import type { ProposalChange } from './proposals-api';
 
 // ---------------------------------------------------------------------------
@@ -411,7 +418,9 @@ const BATCH_FIELD_WIRE_KEYS: Record<BatchFieldPath, string> = {
 export type BatchTransform =
   | { kind: 'setEntryStatus'; value: string }
   | { kind: 'addNote'; content: string }
-  | { kind: 'setField'; path: BatchFieldPath | string; value: string };
+  | { kind: 'setField'; path: BatchFieldPath | string; value: string }
+  | { kind: 'setSourceStatus'; value: string }
+  | { kind: 'setRelationType'; value: string };
 
 /** Human summary of one transform — used in proposal titles ("<collection> batch: <summary>"). */
 export function transformSummary(transform: BatchTransform): string {
@@ -422,6 +431,10 @@ export function transformSummary(transform: BatchTransform): string {
       return 'add note';
     case 'setField':
       return `set ${transform.path} = ${transform.value}`;
+    case 'setSourceStatus':
+      return `set sourceStatus = ${transform.value}`;
+    case 'setRelationType':
+      return `set relationType = ${transform.value}`;
   }
 }
 
@@ -452,6 +465,16 @@ function validateTransform(transform: BatchTransform): void {
         throw new Error('setField requires a non-empty value');
       }
       return;
+    case 'setSourceStatus':
+      if (String(transform.value ?? '').trim() === '') {
+        throw new Error('setSourceStatus requires a non-empty value');
+      }
+      return;
+    case 'setRelationType':
+      if (String(transform.value ?? '').trim() === '') {
+        throw new Error('setRelationType requires a non-empty value');
+      }
+      return;
   }
 }
 
@@ -470,11 +493,46 @@ function applyTransformToLocalization(
     form.notes.push({ content: transform.content });
     return applyLocalization(loc, form);
   }
-  const key =
-    transform.kind === 'setEntryStatus' ? GL.ENTRY_STATUS : wireKeyForFieldPath(String(transform.path));
+  if (transform.kind === 'setSourceStatus') {
+    const form = normalizeLocalization(loc);
+    for (const source of form.sources) source.status = transform.value;
+    return applyLocalization(loc, form);
+  }
+  if (transform.kind === 'setEntryStatus') {
+    const data: Record<string, unknown> = { ...applyLocalization(loc, normalizeLocalization(loc)) };
+    data[GL.ENTRY_STATUS] = transform.value;
+    return data as JsonLdLocalizedConcept;
+  }
+  if (transform.kind !== 'setField') {
+    // setRelationType is concept-level — applyTransform routes it there
+    // before this function is ever reached.
+    throw new Error(`transform ${transform.kind} does not apply at the localization level`);
+  }
+  const key = wireKeyForFieldPath(String(transform.path));
   const data: Record<string, unknown> = { ...applyLocalization(loc, normalizeLocalization(loc)) };
   data[key] = transform.value;
   return data as JsonLdLocalizedConcept;
+}
+
+/**
+ * Apply one transform to a whole concept doc. `gl:related` lives on the
+ * CONCEPT, not on a localization, so setRelationType rides the
+ * relations contract (normalizeRelations → edit → applyRelations) and
+ * its change payload is the WHOLE concept doc — the same shape
+ * translate.ts escalates to for relation edits. Everything else is
+ * localization-scoped.
+ */
+function applyTransform(
+  doc: JsonLdConcept,
+  lang: string,
+  transform: BatchTransform,
+): JsonLdConcept | JsonLdLocalizedConcept {
+  if (transform.kind === 'setRelationType') {
+    const forms = normalizeRelations(doc);
+    for (const relation of forms) relation.type = transform.value;
+    return applyRelations(doc, forms);
+  }
+  return applyTransformToLocalization(doc[GL.LOCALIZED_CONCEPT]![lang]!, transform);
 }
 
 // ---------------------------------------------------------------------------
@@ -503,7 +561,7 @@ export interface BatchSkipped {
 export interface BatchResult {
   /** One {op: "update", uuid, data} per touched concept — POSTable as-is. */
   changes: ProposalChange[];
-  /** Refs not touched, with the honest reason (no doc / filtered out / no localization). */
+  /** Refs not touched, with the honest reason (no doc / filtered out / no localization / nothing to transform). */
   skipped: BatchSkipped[];
   /** Transform summary, e.g. "set entryStatus = retired". */
   summary: string;
@@ -516,9 +574,11 @@ function lookupDoc(docs: BatchOptions['docs'], ref: ConceptRef): JsonLdConcept |
 
 /**
  * Build batch proposal changes across a collection. Refs without a doc,
- * excluded by the collection's filter, or lacking the target
- * localization are reported in `skipped` — never silently dropped.
- * Input docs are never mutated.
+ * excluded by the collection's filter, or lacking the fields a
+ * transform needs are reported in `skipped` — never silently dropped.
+ * Change payloads are localization-shaped for the localization-scoped
+ * transforms and whole-concept-doc-shaped for setRelationType
+ * (gl:related is concept-level). Input docs are never mutated.
  */
 export function batchChanges(collection: Collection, transform: BatchTransform, opts: BatchOptions): BatchResult {
   validateTransform(transform);
@@ -536,12 +596,24 @@ export function batchChanges(collection: Collection, transform: BatchTransform, 
       skipped.push({ uuid: ref.uuid, register: ref.register, reason: `excluded by filter (${collection.filter})` });
       continue;
     }
-    const loc = doc[GL.LOCALIZED_CONCEPT]?.[lang];
-    if (loc == null) {
-      skipped.push({ uuid: ref.uuid, register: ref.register, reason: `no ${lang} localization` });
-      continue;
+    if (transform.kind === 'setRelationType') {
+      // gl:related is concept-level — no localization involvement.
+      if (normalizeRelations(doc).length === 0) {
+        skipped.push({ uuid: ref.uuid, register: ref.register, reason: 'no relations to set the type on' });
+        continue;
+      }
+    } else {
+      const loc = doc[GL.LOCALIZED_CONCEPT]?.[lang];
+      if (loc == null) {
+        skipped.push({ uuid: ref.uuid, register: ref.register, reason: `no ${lang} localization` });
+        continue;
+      }
+      if (transform.kind === 'setSourceStatus' && normalizeLocalization(loc).sources.length === 0) {
+        skipped.push({ uuid: ref.uuid, register: ref.register, reason: 'no sources to set the status on' });
+        continue;
+      }
     }
-    changes.push({ op: 'update', uuid: ref.uuid, data: applyTransformToLocalization(loc, transform) });
+    changes.push({ op: 'update', uuid: ref.uuid, data: applyTransform(doc, lang, transform) });
   }
   return { changes, skipped, summary: transformSummary(transform) };
 }
@@ -569,13 +641,16 @@ export interface SummarizeOptions {
    * Before-state wire docs keyed by uuid (concept or localization docs)
    * for TRUE per-field deltas. Without it, counts report the fields each
    * payload carries non-empty — an upper bound, since the preservation
-   * contract rides untouched fields along.
+   * contract rides untouched fields along. Concept-level relations
+   * (gl:related) delta only when BOTH sides are concept docs; a
+   * localization-shaped before-side leaves the relation before-state
+   * unknown, so the field is honestly skipped rather than guessed.
    */
   before?: ReadonlyMap<string, JsonLdConcept | JsonLdLocalizedConcept | null | undefined>;
   lang?: string;
 }
 
-const SUMMARY_COLLECTIONS = ['designations', 'definitions', 'notes', 'examples'] as const;
+const SUMMARY_COLLECTIONS = ['designations', 'definitions', 'notes', 'examples', 'sources'] as const;
 const SUMMARY_SCALARS = [
   { field: 'entryStatus', key: GL.ENTRY_STATUS },
   { field: 'languageCode', key: GL.LANGUAGE_CODE },
@@ -624,6 +699,27 @@ function carriedFields(loc: JsonLdLocalizedConcept | null): string[] {
 }
 
 /**
+ * Concept-level relation delta between a change and its before-side.
+ * Both sides must be concept docs for a true comparison; an explicit
+ * null before (a brand-new doc) counts its relations as set; a
+ * localization-shaped before-side carries no relation state, so the
+ * field is skipped. Without any before-side at all this reports the
+ * upper bound (relations the payload carries non-empty).
+ */
+function relationsDelta(
+  afterData: unknown,
+  beforeDoc: JsonLdConcept | JsonLdLocalizedConcept | null | undefined,
+  hasBefore: boolean,
+): boolean {
+  if (!isConceptDoc(afterData)) return false;
+  const afterRelations: RelationForm[] = normalizeRelations(afterData);
+  if (!hasBefore) return afterRelations.length > 0;
+  if (beforeDoc == null) return afterRelations.length > 0;
+  if (!isConceptDoc(beforeDoc)) return false;
+  return JSON.stringify(normalizeRelations(beforeDoc)) !== JSON.stringify(afterRelations);
+}
+
+/**
  * Per-field counts across a batch's changes, for the confirmation
  * panel. With `before` docs the counts are true deltas (fields that
  * actually change); without, they are the documented upper bound.
@@ -652,6 +748,9 @@ export function summarizeChanges(changes: readonly ProposalChange[], opts?: Summ
       fields = carriedFields(after);
     }
     for (const field of fields) bump(field);
+    if (relationsDelta(change.data, opts?.before?.get(change.uuid), Boolean(opts?.before?.has(change.uuid)))) {
+      bump('relations');
+    }
   }
   const perField = [...counts.entries()]
     .map(([field, count]) => ({ field, count }))

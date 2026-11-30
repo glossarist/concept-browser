@@ -227,6 +227,18 @@
         "iri": "gloss:srcstatus/not_equal",
         "prefLabel": "not equal",
         "definition": "The concept is not equal to the source."
+      },
+      "restyled": {
+        "id": "restyled",
+        "iri": "gloss:srcstatus/restyled",
+        "prefLabel": "restyled",
+        "definition": "The concept has been restyled from the source (editorial changes only)."
+      },
+      "adapted": {
+        "id": "adapted",
+        "iri": "gloss:srcstatus/adapted",
+        "prefLabel": "adapted",
+        "definition": "The concept has been adapted from the source."
       }
     },
     "colors": {
@@ -239,7 +251,9 @@
       "specialisation": "badge-purple",
       "unspecified": "badge-gray",
       "related": "badge-gray",
-      "not_equal": "bg-red-50 text-red-700"
+      "not_equal": "bg-red-50 text-red-700",
+      "restyled": "badge-yellow",
+      "adapted": "badge-yellow"
     }
   },
   "relationshipType": {

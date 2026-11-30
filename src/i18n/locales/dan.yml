@@ -73,6 +73,7 @@ editor.edit.designations: "Designations"
 editor.edit.term: "Term"
 editor.edit.normativeStatus: "Normative status"
 editor.edit.type: "Type"
+editor.edit.notInTaxonomy: (value not in taxonomy)
 editor.edit.addDesignation: "Add designation…"
 editor.edit.definitions: "Definitions"
 editor.edit.notes: "Notes"
@@ -85,6 +86,7 @@ editor.edit.sources: Sources
 editor.edit.addSource: "Add source…"
 editor.edit.sourceRef: Source
 editor.edit.sourceClause: Clause
+editor.edit.sourceStatus: Source status
 editor.edit.sourceLink: Link
 editor.edit.sourceModification: Modification
 editor.edit.relations: Relations
@@ -156,7 +158,11 @@ editor.collections.transform: "Transform"
 editor.collections.transform.setEntryStatus: "Set entry status"
 editor.collections.transform.addNote: "Add a note"
 editor.collections.transform.setField: "Set field (entryStatus / languageCode)"
+editor.collections.transform.setSourceStatus: Set source status
+editor.collections.transform.setRelationType: Set relation type
 editor.collections.entryStatus: "Entry status"
+editor.collections.sourceStatus: Source status
+editor.collections.relationType: Relation type
 editor.collections.noteContent: "Note content"
 editor.collections.field: "Field"
 editor.collections.value: "Value"
