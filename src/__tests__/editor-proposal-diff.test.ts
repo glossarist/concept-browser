@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { diffProposalChange } from '../lib/editor/proposal-diff'
-import { applyLocalization, normalizeLocalization } from '../lib/editor/concept-form'
-import type { JsonLdLocalizedConcept } from '../adapters/jsonld-types'
+import {
+  applyLocalization,
+  applyRelations,
+  normalizeLocalization,
+  normalizeRelations,
+} from '../lib/editor/concept-form'
+import type { JsonLdConcept, JsonLdLocalizedConcept } from '../adapters/jsonld-types'
 
 /**
  * Real fixture: the English localization of vim-2012 concept 1.1 ("quantity"),
@@ -185,5 +190,194 @@ describe('proposal review diff (#47 slice 3)', () => {
     expect(diff.entries).toEqual([
       { field: 'designations[0].term', before: 'grandeur', after: 'mesurable', kind: 'changed' },
     ])
+  })
+})
+
+/**
+ * Real fixtures (gl:-prefixed JSON-LD wire format): the source entry
+ * mirrors viml-2000 concept 4.2; the relations mirror vim-2012 concept
+ * 1.1's gl:related entries.
+ */
+const SOURCED_WIRE: JsonLdLocalizedConcept = {
+  'gl:languageCode': 'eng',
+  'gl:designation': [{ '@type': 'gl:Expression', 'gl:normativeStatus': 'preferred', 'gl:term': 'measurement standard' }],
+  'gl:source': [
+    {
+      '@type': 'gl:ConceptSource',
+      'gl:sourceType': 'authoritative',
+      'gl:origin': {
+        '@type': 'gl:Citation',
+        'gl:ref': { '@type': 'gl:Ref', 'gl:source': 'OIML V 2:1993' },
+        'gl:locality': { 'gl:localityType': 'clause', 'gl:referenceFrom': '1.12' },
+      },
+    },
+    {
+      '@type': 'gl:ConceptSource',
+      'gl:sourceType': 'lineage',
+      'gl:modification': 'renumbered from VIML 1984',
+      'gl:origin': { '@type': 'gl:Citation', 'gl:ref': { '@type': 'gl:Ref', 'gl:source': 'VIML 1:1984' } },
+    },
+  ],
+}
+
+const RELATED_CONCEPT: JsonLdConcept = {
+  '@id': 'https://oimlsmart.github.io/vocab/dataset/vim-2012/concept/1.1',
+  '@type': 'gl:Concept',
+  'gl:identifier': '1.1',
+  'gl:localizedConcept': { eng: VIM_1_1_ENG },
+  'gl:related': [
+    { '@type': 'gl:RelatedConcept', 'gl:relationshipType': 'supersedes', 'gl:ref': { 'gl:source': 'urn:oiml:pub:v:2:2007', 'gl:id': '1.1' } },
+    { '@type': 'gl:RelatedConcept', 'gl:relationshipType': 'broader_generic', 'gl:ref': { 'gl:source': 'urn:oiml:pub:v:2:2012', 'gl:id': '1.26' } },
+  ],
+}
+
+describe('proposal review diff: sources and relations (#47 sources/relations slice)', () => {
+  it('diffs source entries per sub-field, including added and removed entries', () => {
+    // Three sources before: the first edited in place, the second
+    // removed, the third kept as the LCS anchor, a fresh one appended.
+    const seeded = normalizeLocalization(SOURCED_WIRE)
+    seeded.sources.push({ type: 'authoritative', source: 'ISO 10241:2011', clause: '3.1', link: '', modification: '' })
+    const before = applyLocalization(SOURCED_WIRE, seeded)
+    const form = normalizeLocalization(before)
+    form.sources[0]!.clause = '1.13'
+    form.sources[0]!.modification = 'adapted to SI'
+    form.sources.splice(1, 1) // drop the lineage source
+    form.sources.push({ type: 'lineage', source: 'VIML 2:1993', clause: '', link: '', modification: '' })
+    const data = applyLocalization(before, form)
+
+    const diff = diffProposalChange({ op: 'update', uuid: '4.2', data }, before)
+    expect(diff.isNew).toBe(false)
+    // In-place edit → per-sub-field changed entries.
+    expect(diff.entries).toContainEqual({
+      field: 'sources[0].clause', before: '1.12', after: '1.13', kind: 'changed',
+    })
+    expect(diff.entries).toContainEqual({
+      field: 'sources[0].modification', before: '', after: 'adapted to SI', kind: 'changed',
+    })
+    // Removed lineage source (render: [type] source — modification appended when present).
+    expect(diff.entries).toContainEqual({
+      field: 'sources[1]',
+      before: '[lineage] VIML 1:1984 — renumbered from VIML 1984',
+      after: '',
+      kind: 'removed',
+    })
+    // Appended source lands after the surviving anchor.
+    expect(diff.entries).toContainEqual({
+      field: 'sources[2]',
+      before: '',
+      after: '[lineage] VIML 2:1993',
+      kind: 'added',
+    })
+    // Untouched designation produces no noise.
+    expect(diff.entries.filter((e) => e.field.startsWith('designations'))).toEqual([])
+  })
+
+  it('diffs relations through a concept-doc payload against the current concept', () => {
+    // Pure relation edit: localizations unchanged, gl:related edited with
+    // the second entry kept as the LCS anchor.
+    const relations = normalizeRelations(RELATED_CONCEPT)
+    relations[0]!.type = 'deprecates'
+    relations.push({ type: 'related_concept', source: 'urn:oiml:pub:v:2:2012', id: '1.19', target: '' })
+    relations.push({ type: 'supersedes', source: '', id: '', target: 'https://example.com/viml-2022/1.1' })
+    const data = applyRelations(RELATED_CONCEPT, relations)
+
+    const diff = diffProposalChange({ op: 'update', uuid: '1.1', data }, VIM_1_1_ENG, RELATED_CONCEPT)
+    expect(diff.isNew).toBe(false)
+    expect(diff.entries).toContainEqual({
+      field: 'relations[0].type', before: 'supersedes', after: 'deprecates', kind: 'changed',
+    })
+    expect(diff.entries).toContainEqual({
+      field: 'relations[2]',
+      before: '',
+      after: '[related_concept] urn:oiml:pub:v:2:2012·1.19',
+      kind: 'added',
+    })
+    expect(diff.entries).toContainEqual({
+      field: 'relations[3]',
+      before: '',
+      after: '[supersedes] → https://example.com/viml-2022/1.1',
+      kind: 'added',
+    })
+    // The unchanged eng localization produces no localization entries.
+    expect(diff.entries.filter((e) => e.field.startsWith('designations') || e.field === 'entryStatus')).toEqual([])
+  })
+
+  it('resolves a concept-doc payload that edits both a localization and the relations', () => {
+    const form = normalizeLocalization(VIM_1_1_ENG)
+    form.designations[0]!.term = 'measurable property'
+    const edited = applyLocalization(VIM_1_1_ENG, form)
+    const relations = normalizeRelations(RELATED_CONCEPT)
+    relations.splice(0, 1)
+    const data: JsonLdConcept = {
+      ...applyRelations(RELATED_CONCEPT, relations),
+      'gl:localizedConcept': { ...RELATED_CONCEPT['gl:localizedConcept'], eng: edited },
+    }
+    const diff = diffProposalChange({ op: 'update', uuid: '1.1', data }, VIM_1_1_ENG, RELATED_CONCEPT)
+    expect(diff.entries).toEqual([
+      { field: 'designations[0].term', before: 'quantity', after: 'measurable property', kind: 'changed' },
+      { field: 'relations[0]', before: '[supersedes] urn:oiml:pub:v:2:2007·1.1', after: '', kind: 'removed' },
+    ])
+  })
+
+  it('seeds a new localization through a concept-doc payload: localization all-added, relations diffed', () => {
+    const fraForm = normalizeLocalization(VIM_1_1_ENG)
+    fraForm.designations[0]!.term = 'grandeur'
+    const seeded = applyLocalization(VIM_1_1_ENG, fraForm)
+    seeded['gl:languageCode'] = 'fra'
+    const relations = normalizeRelations(RELATED_CONCEPT)
+    relations[1]!.type = 'generic'
+    const doc: JsonLdConcept = {
+      ...applyRelations(RELATED_CONCEPT, relations),
+      'gl:localizedConcept': { ...RELATED_CONCEPT['gl:localizedConcept'], fra: seeded },
+    }
+    const diff = diffProposalChange({ op: 'update', uuid: '1.1', data: doc }, VIM_1_1_ENG, RELATED_CONCEPT)
+    // The edited fra localization is absent from the current doc — the
+    // flag reads new, its fields all read as added…
+    expect(diff.isNew).toBe(true)
+    expect(diff.entries).toContainEqual({
+      field: 'designations[0]', before: '', after: 'grandeur (preferred)', kind: 'added',
+    })
+    // …while the concept-level relations still diff in place against the
+    // current doc's gl:related.
+    expect(diff.entries).toContainEqual({
+      field: 'relations[1].type', before: 'broader_generic', after: 'generic', kind: 'changed',
+    })
+  })
+
+  it('degrades honestly without a current concept: localization fields diff, relations stay out', () => {
+    const form = normalizeLocalization(VIM_1_1_ENG)
+    form.designations[0]!.term = 'measurable property'
+    const edited = applyLocalization(VIM_1_1_ENG, form)
+    const relations = normalizeRelations(RELATED_CONCEPT)
+    relations[0]!.type = 'deprecates'
+    const data = applyRelations({ ...RELATED_CONCEPT, 'gl:localizedConcept': { eng: edited } }, relations)
+    const diff = diffProposalChange({ op: 'update', uuid: '1.1', data }, VIM_1_1_ENG)
+    // The matched-language localization (eng) is still the before-side.
+    expect(diff.isNew).toBe(false)
+    expect(diff.entries).toContainEqual({
+      field: 'designations[0].term', before: 'quantity', after: 'measurable property', kind: 'changed',
+    })
+    // Without a current concept the relation before-side is unknown — no invented additions.
+    expect(diff.entries.filter((e) => e.field.startsWith('relations'))).toEqual([])
+  })
+
+  it('reports relation entries as added for op:"add" concept-doc payloads', () => {
+    const diff = diffProposalChange({ op: 'add', uuid: '9.9', data: RELATED_CONCEPT }, null, null)
+    expect(diff.isNew).toBe(true)
+    expect(diff.entries.every((e) => e.kind === 'added')).toBe(true)
+    expect(diff.entries).toContainEqual({
+      field: 'relations[0]',
+      before: '',
+      after: '[supersedes] urn:oiml:pub:v:2:2007·1.1',
+      kind: 'added',
+    })
+  })
+
+  it('leaves localization-shaped payloads untouched by the relations collection', () => {
+    // Regression guard for the edition-diff engine, which feeds plain
+    // localization pairs through the same function.
+    const data = applyLocalization(VIM_1_1_ENG, normalizeLocalization(VIM_1_1_ENG))
+    const diff = diffProposalChange({ op: 'modify', uuid: '', data }, VIM_1_1_ENG, RELATED_CONCEPT)
+    expect(diff.entries).toEqual([])
   })
 })

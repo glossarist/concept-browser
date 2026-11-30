@@ -97,10 +97,13 @@ async function loadChangeReview(review: ChangeReview): Promise<void> {
     }
     const json = (await res.json()) as JsonLdConcept
     // The proposed payload names its own language; fall back to English.
+    // The whole concept doc rides along: concept-doc-shaped payloads
+    // (new-localization seeds, relation edits) resolve their edited
+    // language and gl:related against it.
     const data = (review.change.data ?? null) as JsonLdLocalizedConcept | null
     const lang = String(data?.[GL.LANGUAGE_CODE] ?? 'eng')
     const current = json[GL.LOCALIZED_CONCEPT]?.[lang] ?? null
-    review.diff = diffProposalChange(review.change, current)
+    review.diff = diffProposalChange(review.change, current, json)
   } catch (e) {
     review.note = t('editor.detail.loadFailedNote', { message: (e as Error).message })
   } finally {

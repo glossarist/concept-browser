@@ -516,6 +516,17 @@ editor.edit.entryAria: "{group} entry {n}"
 editor.edit.addEntry: "Add {group} entry…"
 editor.edit.previewLabel: Preview
 editor.edit.previewAria: "Rendered preview of {group} entry {n}"
+editor.edit.sources: Sources
+editor.edit.addSource: "Add source…"
+editor.edit.sourceRef: Source
+editor.edit.sourceClause: Clause
+editor.edit.sourceLink: Link
+editor.edit.sourceModification: Modification
+editor.edit.relations: Relations
+editor.edit.addRelation: "Add relation…"
+editor.edit.relationRefSource: Source
+editor.edit.relationRefId: "Concept id"
+editor.edit.relationTarget: "Target URL"
 editor.edit.submit: Submit as proposal
 editor.edit.createdProposal: Proposal
 editor.edit.dirtySwitchConfirm: "Discard unsaved edits and switch to {lang}?"
@@ -614,7 +625,7 @@ editor.help.view.newBody: "Free-form change request: pick a register, write the 
 editor.help.view.detailTitle: Proposal review (/proposals/:id)
 editor.help.view.detailBody: "The event log plus field-level Before/After diffs against the current dataset content, rendered through the same content pipeline as the concept pages (math, tables, lists)."
 editor.help.view.editTitle: Concept edit (/editor/dataset/:registerId/concept/:conceptId)
-editor.help.view.editBody: "Edit one localization's designations, definitions, notes, and examples; switch languages to translate; completeness and outdated panels show what the target localization carries. Each edit submits as one proposal draft."
+editor.help.view.editBody: "Edit one localization's designations, definitions, notes, examples, and sources plus the concept's relations; switch languages to translate; completeness and outdated panels show what the target localization carries. Each edit submits as one proposal draft."
 editor.help.view.collectionsTitle: Collections (/collections)
 editor.help.view.collectionsBody: "Curate a named set of concept refs in this browser, narrow it with a filter expression, preview a batch transform, and submit one proposal draft per register."
 editor.help.limitsTitle: Honest limits

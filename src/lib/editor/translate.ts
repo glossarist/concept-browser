@@ -36,6 +36,10 @@
  *        is what the proposal carries. `op` stays "update" either way
  *        (the server renders what it can and stores raw changes when it
  *        cannot — graceful degradation is its documented behavior).
+ *    When the form carries relation edits, the payload escalates to the
+ *    whole concept doc in BOTH cases (`gl:related` lives on the concept,
+ *    so a localization-shaped payload could not carry them); unchanged
+ *    relations keep the historical payload shapes byte-identical.
  *
  * Seeding caveat (by design, not a bug): the seed inherits the source's
  * unmanaged fields — `gl:dates`, `gl:references`, `gl:entryStatus`,
@@ -50,7 +54,14 @@ import type {
   JsonLdDate,
   JsonLdLocalizedConcept,
 } from '../../adapters/jsonld-types';
-import { applyLocalization, type LocalizationForm } from './concept-form';
+import {
+  applyLocalization,
+  applyRelations,
+  formsEqual,
+  normalizeRelations,
+  type LocalizationForm,
+  type RelationForm,
+} from './concept-form';
 
 /** The editor-managed, translatable collections — concept-form.ts's four groups. */
 export const TRANSLATABLE_FIELDS = ['designations', 'definitions', 'notes', 'examples'] as const;
@@ -204,6 +215,15 @@ export interface TranslationPayloadInput {
    * Never mutated.
    */
   conceptWire?: JsonLdConcept | null;
+  /**
+   * The concept-level relation edits (concept-form.ts RelationForm[]).
+   * `gl:related` lives on the CONCEPT, not on a localization: when the
+   * relations differ from `conceptWire`'s, a localization-shaped payload
+   * could not carry them, so the payload escalates to the whole concept
+   * doc with both the localization and `gl:related` applied. Unchanged
+   * relations keep the historical payload shapes byte-identical.
+   */
+  relations?: RelationForm[];
 }
 
 /**
@@ -234,13 +254,23 @@ function seedLocalization(
 /**
  * Build the proposal change for a target-language update. See the
  * module docstring for the two `data` shapes (existing → localization;
- * new → whole concept doc). `op` is always "update".
+ * new → whole concept doc). `op` is always "update". Relation edits
+ * escalate to the concept-doc shape whenever they differ from the
+ * current doc (see TranslationPayloadInput.relations).
  */
 export function translationPayload(input: TranslationPayloadInput): { op: string; uuid: string; data: unknown } {
-  const { uuid, lang, sourceLangWire, targetLangWire, edits, conceptWire } = input;
-  if (targetLangWire != null) {
-    // Existing localization — same shape the eng edit path has always sent.
-    return { op: 'update', uuid, data: applyLocalization(targetLangWire, edits) };
+  const { uuid, lang, sourceLangWire, targetLangWire, edits, conceptWire, relations } = input;
+  const relationsDirty =
+    relations != null && conceptWire != null && !formsEqual(normalizeRelations(conceptWire), relations);
+  const applied = targetLangWire != null ? applyLocalization(targetLangWire, edits) : null;
+  if (targetLangWire != null && !relationsDirty) {
+    // Existing localization, no relation edits — same shape the eng edit path has always sent.
+    return { op: 'update', uuid, data: applied };
+  }
+  if (targetLangWire != null && conceptWire == null) {
+    // Relation edits but no concept doc to carry them: the localization
+    // payload goes out as-is; the relation edits are honestly dropped.
+    return { op: 'update', uuid, data: applied };
   }
   const sourceLang = String(sourceLangWire?.[GL.LANGUAGE_CODE] ?? '') || 'eng';
   const seeded = seedLocalization(sourceLangWire, sourceLang, lang, edits);
@@ -252,9 +282,9 @@ export function translationPayload(input: TranslationPayloadInput): { op: string
   const localized = conceptWire[GL.LOCALIZED_CONCEPT] ?? {};
   const data: JsonLdConcept = {
     ...conceptWire,
-    [GL.LOCALIZED_CONCEPT]: { ...localized, [lang]: seeded },
+    [GL.LOCALIZED_CONCEPT]: { ...localized, [lang]: applied ?? seeded },
   };
-  return { op: 'update', uuid, data };
+  return { op: 'update', uuid, data: relationsDirty ? applyRelations(data, relations ?? []) : data };
 }
 
 // ---------------------------------------------------------------------------
