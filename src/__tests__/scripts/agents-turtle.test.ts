@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { Parser, Store } from 'n3';
+import {
+  AGENT_ROLE_IRIS,
+  AGENT_ROLE_PREDICATE,
+  AGENT_ROLE_SCHEME,
+  RDF_TYPE,
+  RDFS_LABEL,
+} from 'glossarist/rdf';
 import { buildAgentsTurtle as _buildAgentsTurtle } from '../../../scripts/lib/agents-turtle';
 
 const buildAgentsTurtle = _buildAgentsTurtle as unknown as (...args: any[]) => Promise<string>;
@@ -14,23 +21,16 @@ function parse(turtle: string): Store {
 const FOAF = 'http://xmlns.com/foaf/0.1/';
 const PROV = 'http://www.w3.org/ns/prov#';
 const DCTERMS = 'http://purl.org/dc/terms/';
-const RDF_TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
 
-// Agent-role taxonomy literals (concept-model#105, ontologies/taxonomies/
-// agent-role.ttl) — pinned as literals, exactly as glossarist-js's own
-// agents-emitter test pins them, so this suite fails alongside
-// glossarist-js's if the canonical IRIs ever move (mirror parity).
-const AGENT_ROLE_SCHEME = 'https://www.glossarist.org/ontologies/agentRole';
-const AGENT_ROLE_PREDICATE = AGENT_ROLE_SCHEME; // name-as-scheme convention
-const AGENT_ROLE_IRIS = {
-  contributor: `${AGENT_ROLE_SCHEME}/contributor`,
-  maintainer: `${AGENT_ROLE_SCHEME}/maintainer`,
-  publisher: `${AGENT_ROLE_SCHEME}/publisher`,
-};
+// Agent-role taxonomy IRIs come straight from glossarist/rdf — the
+// shared source of truth (concept-model#105, ontologies/taxonomies/
+// agent-role.ttl) this builder and its suite both consume since the
+// ^0.4.66 floor. glossarist-js's own agents-emitter suite pins the same
+// constants, so a canonical-IRI move fails both suites at their SSOT.
 
-// Scheme-emission vocabulary (pinned as literals, exactly as
-// glossarist-js's #161 tests pin them — mirror parity).
-const RDFS_LABEL = 'http://www.w3.org/2000/01/rdf-schema#label';
+// Scheme-emission vocabulary (W3C SKOS/RDFS IRIs, pinned as literals
+// exactly as glossarist-js's #161 tests pin them — not glossarist
+// SSOT exports).
 const SKOS_CONCEPT_SCHEME = 'http://www.w3.org/2004/02/skos/core#ConceptScheme';
 const SKOS_CONCEPT = 'http://www.w3.org/2004/02/skos/core#Concept';
 const SKOS_IN_SCHEME = 'http://www.w3.org/2004/02/skos/core#inScheme';
@@ -174,7 +174,7 @@ describe('buildAgentsTurtle (mjs)', () => {
     // serializes as full IRIs — the same form glossarist-js's own test
     // asserts for #159.
     expect(ttl).toContain(
-      '<https://www.glossarist.org/ontologies/agentRole> <https://www.glossarist.org/ontologies/agentRole/maintainer>',
+      `<${AGENT_ROLE_SCHEME}> <${AGENT_ROLE_IRIS.maintainer}>`,
     );
     // This builder's prefix map covers dcterms, so the kept literal is prefixed.
     expect(ttl).toContain('dcterms:description "maintainer"');
@@ -193,7 +193,7 @@ describe('buildAgentsTurtle scheme emission (#161)', () => {
       .toContain('Agent Role');
     // Name-as-scheme convention: the scheme node is never the predicate
     // of its own scheme quads (the gloss:agentRole link role belongs to
-    // instance data from agentsToQuads + ensureAgentRoleQuads).
+    // instance data from agentsToQuads).
     expect([...store].filter(q => q.predicate.value === AGENT_ROLE_PREDICATE && q.subject.value === AGENT_ROLE_SCHEME))
       .toEqual([]);
   });
