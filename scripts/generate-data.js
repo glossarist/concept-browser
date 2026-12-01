@@ -1009,54 +1009,11 @@ async function buildVocabularyTurtle() {
 // scripts/lib/agents-turtle.ts
 import {
   agentsFromContributors,
+  agentsSchemeToQuads,
   agentsToQuads,
   collectQuads as collectQuads4,
-  literal,
-  namedNode,
-  quad,
   writeTurtle as writeTurtle4
 } from "glossarist/rdf";
-import * as sharedRdf from "glossarist/rdf";
-var shared = sharedRdf;
-var AGENT_ROLE_SCHEME = shared.AGENT_ROLE_SCHEME ?? "https://www.glossarist.org/ontologies/agentRole";
-var AGENT_ROLE_PREDICATE = shared.AGENT_ROLE_PREDICATE ?? AGENT_ROLE_SCHEME;
-var AGENT_ROLE_IRIS = shared.AGENT_ROLE_IRIS ?? {
-  contributor: `${AGENT_ROLE_SCHEME}/contributor`,
-  maintainer: `${AGENT_ROLE_SCHEME}/maintainer`,
-  publisher: `${AGENT_ROLE_SCHEME}/publisher`
-};
-var AGENT_ROLE_SCHEME_LABEL = "Agent Role";
-var AGENT_ROLE_MEMBER_LABELS = {
-  contributor: "contributor",
-  maintainer: "maintainer",
-  publisher: "publisher"
-};
-var RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
-var RDFS_LABEL = "http://www.w3.org/2000/01/rdf-schema#label";
-var SKOS_NS = "http://www.w3.org/2004/02/skos/core#";
-function fallbackAgentRoleIri(role) {
-  if (role == null) return void 0;
-  const token = String(role).trim().toLowerCase();
-  for (const [name, iri] of Object.entries(AGENT_ROLE_IRIS)) {
-    if (name === token) return iri;
-  }
-  return void 0;
-}
-var agentRoleIri = typeof shared.agentRoleIri === "function" ? shared.agentRoleIri : fallbackAgentRoleIri;
-function* fallbackAgentSchemeQuads() {
-  const schemeSubject = namedNode(AGENT_ROLE_SCHEME);
-  yield quad(schemeSubject, namedNode(RDF_TYPE), namedNode(`${SKOS_NS}ConceptScheme`));
-  yield quad(schemeSubject, namedNode(RDFS_LABEL), literal(AGENT_ROLE_SCHEME_LABEL, "en"));
-  for (const [name, iri] of Object.entries(AGENT_ROLE_IRIS)) {
-    const memberSubject = namedNode(iri);
-    yield quad(memberSubject, namedNode(RDF_TYPE), namedNode(`${SKOS_NS}Concept`));
-    yield quad(memberSubject, namedNode(RDFS_LABEL), literal(AGENT_ROLE_MEMBER_LABELS[name] ?? name, "en"));
-    yield quad(memberSubject, namedNode(`${SKOS_NS}inScheme`), schemeSubject);
-    yield quad(schemeSubject, namedNode(`${SKOS_NS}hasTopConcept`), memberSubject);
-  }
-}
-var agentSchemeQuads = typeof shared.agentsSchemeToQuads === "function" ? () => collectQuads4(shared.agentsSchemeToQuads()) : () => collectQuads4(fallbackAgentSchemeQuads());
-var DCTERMS_DESCRIPTION = "http://purl.org/dc/terms/description";
 function writerPrefixes4() {
   return {
     foaf: "http://xmlns.com/foaf/0.1/",
@@ -1065,37 +1022,12 @@ function writerPrefixes4() {
     rdfs: "http://www.w3.org/2000/01/rdf-schema#"
   };
 }
-function ensureAgentRoleQuads(quads, agents) {
-  for (const a of agents ?? []) {
-    if (!a.role) continue;
-    const roleIri = agentRoleIri(a.role);
-    if (!roleIri) continue;
-    const exists = quads.some(
-      (q) => q.subject.value === a.agentIri && q.predicate.value === AGENT_ROLE_PREDICATE && q.object.value === roleIri
-    );
-    if (exists) continue;
-    const roleQuad = quad(
-      namedNode(a.agentIri),
-      namedNode(AGENT_ROLE_PREDICATE),
-      namedNode(roleIri)
-    );
-    const descriptionIndex = quads.findIndex(
-      (q) => q.subject.value === a.agentIri && q.predicate.value === DCTERMS_DESCRIPTION && q.object.value === a.role
-    );
-    if (descriptionIndex >= 0) {
-      quads.splice(descriptionIndex + 1, 0, roleQuad);
-    } else {
-      quads.push(roleQuad);
-    }
-  }
-}
 async function buildAgentsTurtle(contributors2, agentBase, orgBase) {
   if (!agentBase) throw new Error("buildAgentsTurtle requires agentBase");
   if (!orgBase) throw new Error("buildAgentsTurtle requires orgBase");
   const agents = agentsFromContributors(contributors2 ?? [], agentBase);
   const quads = collectQuads4(agentsToQuads(agents, { orgBase }));
-  ensureAgentRoleQuads(quads, agents);
-  const schemeQuads = agentSchemeQuads();
+  const schemeQuads = collectQuads4(agentsSchemeToQuads());
   return writeTurtle4([...quads, ...schemeQuads], { prefixes: writerPrefixes4() });
 }
 
