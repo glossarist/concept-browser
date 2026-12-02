@@ -3,6 +3,28 @@ function buildConceptUri(uriBase, registerId, conceptId) {
   return `${uriBase}/dataset/${registerId}/concept/${conceptId}`;
 }
 
+// scripts/extract-source-refs.js
+function extractSourceRefs(concept, registerId) {
+  const refs = /* @__PURE__ */ new Set();
+  for (const src of concept["gl:source"] || []) {
+    const origin = src["gl:origin"];
+    if (origin) {
+      const ref = origin["gl:ref"];
+      if (ref?.["gl:source"]) refs.add(ref["gl:source"]);
+    }
+  }
+  for (const lc of Object.values(concept["gl:localizedConcept"] || {})) {
+    for (const src of lc["gl:source"] || []) {
+      const origin = src["gl:origin"];
+      if (origin) {
+        const ref = origin["gl:ref"];
+        if (ref?.["gl:source"]) refs.add(ref["gl:source"]);
+      }
+    }
+  }
+  return [...refs].map((source) => ({ source, registerId }));
+}
+
 // scripts/build-edges.ts
 import { readFileSync, writeFileSync, readdirSync, existsSync, realpathSync } from "fs";
 import { join, dirname } from "path";
@@ -467,7 +489,7 @@ function buildEdgesForDataset(datasetDir, registerId, uriBase, urnMap, manifest,
       warnBinaryPartitiveRedundancy(edges, relations, registerId);
       allEdges.push(...edges);
       allPartitiveRelations.push(...relations);
-      allSourceRefs.push(...(void 0)(data, registerId));
+      allSourceRefs.push(...extractSourceRefs(data, registerId));
       for (const edge of edges) {
         if (edge.type === "domain" || edge.type === "section") {
           domainConceptCount.set(edge.target, (domainConceptCount.get(edge.target) || 0) + 1);
