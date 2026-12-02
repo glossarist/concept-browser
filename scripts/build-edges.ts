@@ -74,7 +74,7 @@ function normalizeLocalizedString(content) {
  * Reads all concept JSON files, extracts structured references and
  * authoritative sources (domains), and writes edges.json +
  * partitive_relations.json + relation-graph.json (issue #259) +
- * domain-nodes.json.
+ * lineage.json (edition supersession, #261) + domain-nodes.json.
  *
  * Usage: node scripts/build-edges.js
  */
@@ -258,6 +258,90 @@ function resolveConceptUri(ref, uriBase, urnMap) {
   if (!source || !id) return null;
   const reg = urnMap.get(source) || source;
   return buildConceptUri(uriBase, reg, id);
+}
+
+// --- Edition lineage (concept-browser#261) ---
+//
+// `lineage.json` is the static pipeline's projection of a register's own
+// cross-register supersedes/equivalent edges — the edition supersession
+// the dataset already models (owner ruling on glossarist-server#39: "it's
+// all encoded inside the datasets already"). Rows are the camelCase
+// `LineageEdge` wire shape the browser's edition-diff engine consumes
+// (`src/lib/edition-diff.ts`) — the same rows glossarist-server's ingest
+// projects into its D1 `lineage` table (glossarist-server#118; its file
+// reader is being aligned to this camelCase shape):
+//
+//   fromUuid  source concept id (plain — the file owner's, i.e. the
+//             newer, superseding edition)
+//   toUuid    `<register>:<concept id>` naming the OLDER edition's concept
+//   kind      the edge predicate verbatim (supersedes | equivalent | superseded_by)
+//   note      'modeled in dataset'
+//
+// The diff view flips these rows into older → newer order client-side
+// (`orientLineageEdges`); the FILE stays in this shape so the browser
+// and the API read identical rows. Same-register edges, section/domain
+// edges, and every other predicate are not lineage and are not projected.
+
+/** A lineage.json row — the camelCase `LineageEdge` wire shape. */
+export interface LineageRow {
+  fromUuid: string;
+  toUuid: string;
+  kind: string;
+  note: string;
+}
+
+export interface LineageFile {
+  registerId: string;
+  edgeCount: number;
+  edges: LineageRow[];
+}
+
+/** Same concept-IRI shape the server ingest projects — kept identical on purpose. */
+const LINEAGE_CONCEPT_IRI = /\/dataset\/([a-z0-9-]+)\/concept\/(.+)$/;
+
+/** Predicates the server projects into lineage — kept identical on purpose. */
+const LINEAGE_PREDICATES = new Set(['supersedes', 'equivalent', 'superseded_by']);
+
+/**
+ * Project a register's deduped edges onto edition-lineage rows. Pure.
+ *
+ * Mirrors glossarist-server `scripts/ingest.mjs` exactly: both endpoints
+ * must be dataset concept IRIs of DIFFERENT registers, the predicate must
+ * be one the server projects, and the source must be this register's own
+ * concept (the file lives in its data directory). Rows collapse on
+ * from→to→kind the way the server's INSERT OR REPLACE does.
+ */
+export function extractLineageEdges(registerId: string, edges: readonly Record<string, any>[]): LineageRow[] {
+  const rows: LineageRow[] = [];
+  const seen = new Set<string>();
+  for (const edge of edges) {
+    const predicate = edge.type ?? edge.relation ?? null;
+    if (!predicate || !LINEAGE_PREDICATES.has(String(predicate))) continue;
+    const subject = edge.source?.id ?? edge.source ?? null;
+    const object = edge.target?.id ?? edge.target ?? null;
+    if (!subject || !object) continue;
+    const from = LINEAGE_CONCEPT_IRI.exec(String(subject));
+    const to = LINEAGE_CONCEPT_IRI.exec(String(object));
+    if (!from || !to || from[1] === to[1]) continue;
+    // The source concept belongs to the register whose file this is.
+    if (from[1] !== registerId) continue;
+    const key = `${from[2]}→${to[1]}:${to[2]}→${predicate}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rows.push({ fromUuid: from[2]!, toUuid: `${to[1]}:${to[2]}`, kind: String(predicate), note: 'modeled in dataset' });
+  }
+  return rows;
+}
+
+/**
+ * Build the per-register `lineage.json` document. Emitted for every
+ * register — an empty edge list is the honest "this dataset does not
+ * model edition supersession" state, and an explicit file stops the diff
+ * view from borrowing another edition pair's edges.
+ */
+export function buildLineageFile(registerId: string, edges: readonly Record<string, any>[]): LineageFile {
+  const rows = extractLineageEdges(registerId, edges);
+  return { registerId, edgeCount: rows.length, edges: rows };
 }
 
 // --- Relation neighborhood graph (issue #259) ---
@@ -553,6 +637,14 @@ function buildEdgesForDataset(
     const breakdown = Object.entries(projectedOut).map(([type, n]) => `${n} ${type}`).join(', ');
     console.log(`  All ${deduped.length} edge(s) projected out of relation-graph (${breakdown}) — the register has no concept-to-concept relations, so an empty graph is expected.`);
   }
+
+  // lineage.json — the edition-lineage projection of the same deduped
+  // edges (concept-browser#261): cross-register supersedes/equivalent
+  // rows in the camelCase LineageEdge shape, read by the edition-diff view.
+  const lineageFile = buildLineageFile(registerId, deduped);
+  const lineagePath = join(datasetDir, 'lineage.json');
+  writeFileSync(lineagePath, JSON.stringify(lineageFile));
+  console.log(`  Written ${lineageFile.edgeCount} lineage edges to lineage.json${lineageFile.edgeCount === 0 ? ' (no modeled edition supersession)' : ''}`);
 
   // Build domain-nodes.json from manifest sections (authoritative source)
   const manifestSections = manifest.sections;

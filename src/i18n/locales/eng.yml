@@ -281,7 +281,7 @@ editionDiff.heading: "Edition diff: {from} → {to}"
 editionDiff.fromNotDeployedTitle: Earlier edition not available
 editionDiff.fromNotDeployed: "The {edition} edition is not deployed in this browser build — comparing editions needs both sides' static data."
 editionDiff.noLineage: This dataset does not model edition supersession.
-editionDiff.noLineageNote: "No lineage data was found for either edition (data/{register}/lineage.json). Concept-level supersession edges are staged on the server and reach the static data with glossarist-server#39."
+editionDiff.noLineageNote: "No lineage data was found for either edition (data/{register}/lineage.json). Edition supersession is shown only where the dataset models it through cross-register supersedes/equivalent edges."
 editionDiff.pairsHeading: "Paired concepts ({count})"
 editionDiff.noResolvablePairs: No lineage edge resolves against these two editions' concept sets.
 editionDiff.pairMissingFrom: "The from-side concept of this edge is not present in {edition} — the pair cannot be diffed yet."
