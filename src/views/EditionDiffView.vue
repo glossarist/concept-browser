@@ -9,10 +9,14 @@
  * Data loading: both editions load through the adapter registry (the
  * from-edition via its own adapter + index + concept fetches — the SPA
  * only preloads the register you came from). lineage.json is read from
- * the to-edition first, falling back to the from-edition. Honest
- * degradation everywhere: an undeployed from-edition, an absent lineage
- * file, and unresolved edge endpoints each render their own honest
- * state — nothing is invented, empty stays empty.
+ * the to-edition first, falling back to the from-edition. Its rows are
+ * the camelCase LineageEdge shape — written from the newer edition's
+ * point of view, `toUuid` naming the older concept as `<register>:<id>`
+ * — so `orientLineageEdges` turns them into older → newer pairs before
+ * the diff resolves them. Honest degradation everywhere: an undeployed
+ * from-edition, an absent lineage file, edges that belong to other
+ * edition pairs, and unresolved edge endpoints each render their own
+ * honest state — nothing is invented, empty stays empty.
  *
  * The field-level diff itself is pure (lib/edition-diff.ts) and reuses
  * the proposal-review projection; before/after cells render through the
@@ -27,6 +31,7 @@ import type { JsonLdConcept } from '../adapters/jsonld-types';
 import { GL } from '../adapters/wire-keys';
 import {
   editionDiff,
+  orientLineageEdges,
   parseLineageFile,
   type EditionDiffResult,
   type LineageEdge,
@@ -48,6 +53,8 @@ const result = ref<EditionDiffResult | null>(null);
 const fromManifest = ref<Manifest | null>(null);
 const toManifest = ref<Manifest | null>(null);
 const droppedRows = ref(0);
+/** Lineage rows naming a third edition — another pair's edges, excluded. */
+const excludedEdges = ref(0);
 /** Index loaded partially on either side — unmatched counts may under-report. */
 const indexIncomplete = ref(false);
 /** Per side: concept id → primary designation, for unmatched labels. */
@@ -64,6 +71,9 @@ function editionLabel(m: Manifest | null, fallback: string): string {
 const fromLabel = computed(() => editionLabel(fromManifest.value, props.fromEdition));
 const toLabel = computed(() => editionLabel(toManifest.value, props.toEdition));
 const primaryTitle = computed(() => editionLabel(store.manifests.get(props.registerId) ?? null, props.registerId));
+
+/** Every lineage row excluded from the diff: other pairs + unresolvable. */
+const excludedEdgeTotal = computed(() => excludedEdges.value + (result.value?.unrelatedEdgeCount ?? 0));
 
 const unmatchedFromShown = computed(() => (result.value ? result.value.unmatchedFrom.slice(0, UNMATCHED_SHOW_LIMIT) : []));
 const unmatchedToShown = computed(() => (result.value ? result.value.unmatchedTo.slice(0, UNMATCHED_SHOW_LIMIT) : []));
@@ -150,6 +160,7 @@ async function load(): Promise<void> {
   fromAvailable.value = true;
   result.value = null;
   droppedRows.value = 0;
+  excludedEdges.value = 0;
   indexIncomplete.value = false;
 
   try {
@@ -179,8 +190,14 @@ async function load(): Promise<void> {
     const lineage = await loadLineageEdges(toBase, fromBase);
     droppedRows.value = lineage.dropped;
 
-    const edgeUuidsFrom = new Set(lineage.edges.map((e) => e.fromUuid));
-    const edgeUuidsTo = new Set(lineage.edges.map((e) => e.toUuid));
+    // Emitted rows are written from the newer edition's side; turn them
+    // into older → newer pairs for this diff. Rows naming a third edition
+    // belong to another pair and are counted, never paired.
+    const oriented = orientLineageEdges(lineage.edges, props.fromEdition, props.toEdition);
+    excludedEdges.value = oriented.excludedCount;
+
+    const edgeUuidsFrom = new Set(oriented.edges.map((e) => e.fromUuid));
+    const edgeUuidsTo = new Set(oriented.edges.map((e) => e.toUuid));
 
     const [fromSet, toSet] = await Promise.all([
       loadConceptSet(fromAdapter, edgeUuidsFrom),
@@ -190,7 +207,7 @@ async function load(): Promise<void> {
     toLabels.value = toSet.labels;
     indexIncomplete.value = fromSet.incomplete || toSet.incomplete;
 
-    result.value = editionDiff(props.fromEdition, props.toEdition, lineage.edges, fromSet.concepts, toSet.concepts);
+    result.value = editionDiff(props.fromEdition, props.toEdition, oriented.edges, fromSet.concepts, toSet.concepts);
   } catch (e) {
     error.value = (e as Error).message;
   } finally {
@@ -248,8 +265,8 @@ onMounted(load);
         <p class="text-sm text-ink-500">{{ t('editionDiff.fromNotDeployed', { edition: fromEdition }) }}</p>
       </div>
 
-      <!-- Honest empty state: no lineage edges exist (the current OIML reality). -->
-      <div v-else-if="result && !result.hasLineage" class="card p-8 text-center">
+      <!-- Honest empty state: no lineage edges exist for this dataset. -->
+      <div v-else-if="result && !result.hasLineage && excludedEdgeTotal === 0" class="card p-8 text-center">
         <div class="text-ink-200 text-5xl mb-4 font-serif">&empty;</div>
         <p class="text-ink-600 font-medium mb-2">{{ t('editionDiff.noLineage') }}</p>
         <p class="text-sm text-ink-400 max-w-xl mx-auto">
@@ -259,9 +276,9 @@ onMounted(load);
 
       <template v-else-if="result">
         <!-- Honest data-quality hints -->
-        <div v-if="droppedRows > 0 || result.unrelatedEdgeCount > 0 || indexIncomplete" class="mb-6 space-y-1">
+        <div v-if="droppedRows > 0 || excludedEdgeTotal > 0 || indexIncomplete" class="mb-6 space-y-1">
           <p v-if="droppedRows > 0" class="text-xs text-ink-400">{{ t('editionDiff.droppedRows', { count: String(droppedRows) }) }}</p>
-          <p v-if="result.unrelatedEdgeCount > 0" class="text-xs text-ink-400">{{ t('editionDiff.otherEdges', { count: String(result.unrelatedEdgeCount) }) }}</p>
+          <p v-if="excludedEdgeTotal > 0" class="text-xs text-ink-400">{{ t('editionDiff.otherEdges', { count: String(excludedEdgeTotal) }) }}</p>
           <p v-if="indexIncomplete" class="text-xs text-ink-400">{{ t('editionDiff.indexIncomplete') }}</p>
         </div>
 

@@ -3,28 +3,6 @@ function buildConceptUri(uriBase, registerId, conceptId) {
   return `${uriBase}/dataset/${registerId}/concept/${conceptId}`;
 }
 
-// scripts/extract-source-refs.js
-function extractSourceRefs(concept, registerId) {
-  const refs = /* @__PURE__ */ new Set();
-  for (const src of concept["gl:source"] || []) {
-    const origin = src["gl:origin"];
-    if (origin) {
-      const ref = origin["gl:ref"];
-      if (ref?.["gl:source"]) refs.add(ref["gl:source"]);
-    }
-  }
-  for (const lc of Object.values(concept["gl:localizedConcept"] || {})) {
-    for (const src of lc["gl:source"] || []) {
-      const origin = src["gl:origin"];
-      if (origin) {
-        const ref = origin["gl:ref"];
-        if (ref?.["gl:source"]) refs.add(ref["gl:source"]);
-      }
-    }
-  }
-  return [...refs].map((source) => ({ source, registerId }));
-}
-
 // scripts/build-edges.ts
 import { readFileSync, writeFileSync, readdirSync, existsSync, realpathSync } from "fs";
 import { join, dirname } from "path";
@@ -331,6 +309,32 @@ function resolveConceptUri(ref, uriBase, urnMap) {
   const reg = urnMap.get(source) || source;
   return buildConceptUri(uriBase, reg, id);
 }
+var LINEAGE_CONCEPT_IRI = /\/dataset\/([a-z0-9-]+)\/concept\/(.+)$/;
+var LINEAGE_PREDICATES = /* @__PURE__ */ new Set(["supersedes", "equivalent", "superseded_by"]);
+function extractLineageEdges(registerId, edges) {
+  const rows = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const edge of edges) {
+    const predicate = edge.type ?? edge.relation ?? null;
+    if (!predicate || !LINEAGE_PREDICATES.has(String(predicate))) continue;
+    const subject = edge.source?.id ?? edge.source ?? null;
+    const object = edge.target?.id ?? edge.target ?? null;
+    if (!subject || !object) continue;
+    const from = LINEAGE_CONCEPT_IRI.exec(String(subject));
+    const to = LINEAGE_CONCEPT_IRI.exec(String(object));
+    if (!from || !to || from[1] === to[1]) continue;
+    if (from[1] !== registerId) continue;
+    const key = `${from[2]}\u2192${to[1]}:${to[2]}\u2192${predicate}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rows.push({ fromUuid: from[2], toUuid: `${to[1]}:${to[2]}`, kind: String(predicate), note: "modeled in dataset" });
+  }
+  return rows;
+}
+function buildLineageFile(registerId, edges) {
+  const rows = extractLineageEdges(registerId, edges);
+  return { registerId, edgeCount: rows.length, edges: rows };
+}
 function flattenPartitiveEdges(relations) {
   const edges = [];
   for (const rel of relations) {
@@ -463,7 +467,7 @@ function buildEdgesForDataset(datasetDir, registerId, uriBase, urnMap, manifest,
       warnBinaryPartitiveRedundancy(edges, relations, registerId);
       allEdges.push(...edges);
       allPartitiveRelations.push(...relations);
-      allSourceRefs.push(...extractSourceRefs(data, registerId));
+      allSourceRefs.push(...(void 0)(data, registerId));
       for (const edge of edges) {
         if (edge.type === "domain" || edge.type === "section") {
           domainConceptCount.set(edge.target, (domainConceptCount.get(edge.target) || 0) + 1);
@@ -512,6 +516,10 @@ function buildEdgesForDataset(datasetDir, registerId, uriBase, urnMap, manifest,
     const breakdown = Object.entries(projectedOut).map(([type, n]) => `${n} ${type}`).join(", ");
     console.log(`  All ${deduped.length} edge(s) projected out of relation-graph (${breakdown}) \u2014 the register has no concept-to-concept relations, so an empty graph is expected.`);
   }
+  const lineageFile = buildLineageFile(registerId, deduped);
+  const lineagePath = join(datasetDir, "lineage.json");
+  writeFileSync(lineagePath, JSON.stringify(lineageFile));
+  console.log(`  Written ${lineageFile.edgeCount} lineage edges to lineage.json${lineageFile.edgeCount === 0 ? " (no modeled edition supersession)" : ""}`);
   const manifestSections = manifest.sections;
   if (manifestSections && manifestSections.length > 0) {
     let buildSectionNode2 = function(section, idx) {
@@ -695,7 +703,9 @@ if (isDirectInvocation) {
   main();
 }
 export {
+  buildLineageFile,
   buildRelationGraph,
+  extractLineageEdges,
   flattenPartitiveEdges,
   loadRelationLabels,
   main,

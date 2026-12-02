@@ -1,16 +1,19 @@
 /**
- * EditionDiffView mount tests — the honest-degradation paths.
+ * EditionDiffView mount tests — the honest-degradation paths and the
+ * static lineage orientation.
  *
  * The field-level diff engine itself is covered purely in
  * edition-diff.test.ts; here the VIEW is exercised against a mocked
- * static-data deployment (two vim editions in datasets.json) to pin the
- * three honest states:
+ * static-data deployment (two vim editions in datasets.json) to pin:
  *   1. no lineage.json on either side → "does not model edition
- *      supersession" (the current OIML reality),
+ *      supersession",
  *   2. a real lineage edge → paired-concept diff with changed badges
  *      and the unmatched remainder,
  *   3. the from-edition absent from the deployment → the not-available
- *      warning instead of a fabricated empty diff.
+ *      warning instead of a fabricated empty diff,
+ *   4. emitted rows (composite `toUuid`, read from the newer
+ *      edition) oriented into older → newer pairs, and third-edition
+ *      rows excluded rather than mis-paired.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
@@ -159,17 +162,26 @@ describe('EditionDiffView — honest empty', () => {
     installFetch({ 'vim-1984': null, 'vim-2012': null });
     const wrapper = await mountDiff();
     expect(wrapper.text()).toContain('This dataset does not model edition supersession.');
-    expect(wrapper.text()).toContain('glossarist-server#39');
+    expect(wrapper.text()).toContain('cross-register supersedes/equivalent edges');
     // No invented pairs, no fabricated unmatched counts.
     expect(wrapper.text()).not.toContain('Paired concepts');
     expect(wrapper.text()).not.toContain('Unmatched concepts');
+  });
+
+  it('treats an explicit empty lineage.json as the honest no-supersession state', async () => {
+    // The static emitter writes the file for every register; zero edges
+    // means the dataset does not model edition supersession.
+    installFetch({ 'vim-1984': null, 'vim-2012': { registerId: 'vim-2012', edgeCount: 0, edges: [] } });
+    const wrapper = await mountDiff();
+    expect(wrapper.text()).toContain('This dataset does not model edition supersession.');
+    expect(wrapper.text()).not.toContain('Paired concepts');
   });
 });
 
 describe('EditionDiffView — paired diff', () => {
   it('renders the paired concept with kind, note, changed badges and unmatched lists', async () => {
     installFetch({
-      'vim-2012': { edges: [{ from_uuid: '1.01', to_uuid: '1.1', kind: 'supersededBy', note: 'OIML V 2-200:2012 edition' }] },
+      'vim-2012': { edges: [{ fromUuid: '1.01', toUuid: '1.1', kind: 'supersededBy', note: 'OIML V 2-200:2012 edition' }] },
     });
     const wrapper = await mountDiff();
     const text = wrapper.text();
@@ -198,8 +210,8 @@ describe('EditionDiffView — paired diff', () => {
     installFetch({
       'vim-2012': {
         edges: [
-          { from_uuid: '1.01', to_uuid: '1.1', kind: 'supersededBy', note: '' },
-          { from_uuid: 'server-uuid-a', to_uuid: 'server-uuid-b', kind: 'supersededBy', note: '' },
+          { fromUuid: '1.01', toUuid: '1.1', kind: 'supersededBy', note: '' },
+          { fromUuid: 'server-uuid-a', toUuid: 'server-uuid-b', kind: 'supersededBy', note: '' },
         ],
       },
     });
@@ -208,6 +220,51 @@ describe('EditionDiffView — paired diff', () => {
     expect(text).toContain('Paired concepts (1)');
     expect(text).toContain('did not resolve against these two editions');
     expect(text).not.toContain('server-uuid-a');
+  });
+
+  it('orients emitted rows (composite toUuid read from the newer edition) into older → newer pairs', async () => {
+    // What the static emitter writes into vim-2012/lineage.json: the 2012
+    // concept is the SOURCE (fromUuid), the 1984 concept is named by the
+    // composite toUuid. The diff reads 1984 → 2012, so the view flips it.
+    installFetch({
+      'vim-2012': {
+        registerId: 'vim-2012',
+        edgeCount: 1,
+        edges: [{ fromUuid: '1.1', toUuid: 'vim-1984:1.01', kind: 'supersedes', note: 'modeled in dataset' }],
+      },
+    });
+    const wrapper = await mountDiff();
+    const text = wrapper.text();
+    expect(text).toContain('Paired concepts (1)');
+    // Predicate inverted with the endpoints so the row reads honestly.
+    expect(text).toContain('supersededBy');
+    expect(text).toContain('modeled in dataset');
+    // Field-level diff content from both editions, resolved per side.
+    expect(text).toContain('(measurable) quantity');
+    expect(text).toContain('An attribute of a phenomenon');
+    expect(text).toContain('property of a phenomenon');
+    expect(wrapper.findAll('.badge.changed').length).toBeGreaterThan(0);
+    // Unmatched remainder unchanged by orientation.
+    expect(text).toContain('Only in OIML V 1:1984 (1)');
+    expect(text).toContain('Only in OIML V 2-200:2012 (1)');
+  });
+
+  it('counts edges naming a third edition as excluded instead of pairing them', async () => {
+    installFetch({
+      'vim-2012': {
+        edges: [
+          { fromUuid: '1.01', toUuid: '1.1', kind: 'supersededBy', note: '' },
+          // Belongs to the vim-2007 → vim-1993 pair, not this one. Its plain
+          // from-side id would collide with a real vim-1984 id if paired.
+          { fromUuid: '1.01', toUuid: 'vim-1993:1.01', kind: 'supersedes', note: '' },
+        ],
+      },
+    });
+    const wrapper = await mountDiff();
+    const text = wrapper.text();
+    expect(text).toContain('Paired concepts (1)');
+    expect(text).toContain('1 lineage edge(s) did not resolve against these two editions');
+    expect(text).toContain('Only in OIML V 1:1984 (1)');
   });
 });
 
