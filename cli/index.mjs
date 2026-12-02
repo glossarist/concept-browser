@@ -84,6 +84,19 @@ Environment:
     const publicDir = resolve(process.cwd(), 'public');
     fs.mkdirSync(publicDir, { recursive: true });
 
+    // <glossarist-term> embed widget (concept-browser#261): the zero-build
+    // web component lives in the package's public/embed and is copied into
+    // the CONSUMER's public/ so astro/vite ship it as dist/embed/. The
+    // package side is only ever read; consumers should gitignore public/embed.
+    // (When the package builds its own site, source and destination are the
+    // same directory — nothing to copy.)
+    const embedSrc = resolve(pkgRoot, 'public', 'embed');
+    const embedDest = resolve(publicDir, 'embed');
+    if (embedSrc !== embedDest && fs.existsSync(embedSrc)) {
+      fs.cpSync(embedSrc, embedDest, { recursive: true });
+      console.log(`\n=== EMBED WIDGET ===\n  Copied public/embed → ${embedDest}\n`);
+    }
+
     const branding = config?.branding || {};
 
     // Favicon resolution (issue #173).
