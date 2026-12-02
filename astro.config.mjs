@@ -11,7 +11,17 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf-8'));
 const pkgVersion = pkg.version;
 
-const site = process.env.SITE_URL || 'https://www.geolexica.org';
+// Deployment configuration is the CONSUMER's (CLAUDE.md: never hardcode it).
+// `concept-browser build` sets SITE_URL from site-config.yml `domain`; outside
+// the CLI, export it. Missing → throw, never a foreign-hostname default.
+const site = process.env.SITE_URL;
+if (!site) {
+  throw new Error(
+    'SITE_URL is not set: astro needs the deployment origin (scheme + host of the public site). ' +
+    'Run through `concept-browser build` (sets it from site-config.yml `domain`) or export SITE_URL. ' +
+    'This package never assumes a hostname.',
+  );
+}
 const base = process.env.BASE_PATH || '/';
 
 export default defineConfig({

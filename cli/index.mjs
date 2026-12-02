@@ -9,6 +9,7 @@
  */
 
 import { loadSiteConfig } from '../scripts/load-site-config.js';
+import { siteUrlFromConfig } from './deployment-origin.mjs';
 import { existsSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -62,6 +63,7 @@ Options:
 Environment:
   SITE_CONFIG          Site config file path (highest priority)
   SITE_ID              Site config ID (same as --site)
+  SITE_URL             Deployment origin for astro (default: site-config.yml domain)
   GITHUB_TOKEN         GitHub token for private repos`);
     process.exit(cmd ? 0 : 1);
   }
@@ -74,6 +76,12 @@ Environment:
   if (cmd === 'build' || cmd === 'site') {
     if (!process.env.BASE_PATH && config?.basePath) {
       process.env.BASE_PATH = config.basePath;
+    }
+    // astro's `site` is the consumer's deployment origin — from site-config.yml
+    // `domain` unless SITE_URL is exported explicitly. Never a hardcoded host.
+    if (!process.env.SITE_URL) {
+      const siteUrl = siteUrlFromConfig(config);
+      if (siteUrl) process.env.SITE_URL = siteUrl;
     }
     for (const step of ['fetch', 'generate', 'edges', 'about']) {
       console.log(`\n=== ${step.toUpperCase()} ===\n`);
