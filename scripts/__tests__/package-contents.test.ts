@@ -24,14 +24,18 @@ const MUST_SHIP = [
 
 describe('published package contents (npm pack --dry-run)', () => {
   it('ships every runtime-critical file', () => {
-    const out = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
+    const out = execFileSync(process.env.PACK_NPM ?? 'npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
       cwd: pkgRoot,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, npm_config_ignore_scripts: 'true' },
     });
-    const pack = JSON.parse(out) as { files: { path: string }[]; entryCount: number }[];
-    const shipped = new Set(pack[0].files.map((f) => f.path));
+    // npm ≤ 11 prints an array of pack entries; npm 12 prints an object keyed
+    // by package name. Accept both — the publish job runs npm@latest.
+    const parsed = JSON.parse(out) as { files: { path: string }[]; entryCount: number }[] | Record<string, { files: { path: string }[]; entryCount: number }>;
+    const entries = Object.values(parsed);
+    expect(entries.length, `npm pack --dry-run --json printed ${entries.length} entries`).toBeGreaterThan(0);
+    const shipped = new Set(entries.flatMap((e) => e.files.map((f) => f.path)));
     const missing = MUST_SHIP.filter((p) => !shipped.has(p));
     expect(missing, `not in the tarball (add to package.json "files"): ${missing.join(', ')}`).toEqual([]);
   }, 60_000);
