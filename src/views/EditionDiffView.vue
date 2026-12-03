@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { mapWithConcurrency } from '../lib/concurrency';
 /**
  * EditionDiffView (ROADMAP 2.7 P1 — concept-browser#261 third slice).
  *
@@ -62,6 +63,8 @@ const fromLabels = ref<Map<string, string>>(new Map());
 const toLabels = ref<Map<string, string>>(new Map());
 
 /** Cap the unmatched lists — honest truncation note when hit. */
+/** Document requests in flight at once per edition (two editions load in parallel). */
+const CONCEPT_FETCH_CONCURRENCY = 12;
 const UNMATCHED_SHOW_LIMIT = 200;
 
 function editionLabel(m: Manifest | null, fallback: string): string {
@@ -139,8 +142,13 @@ async function loadConceptSet(
   }
 
   const base = adapter.dataUrl;
-  await Promise.all(
-    [...edgeUuids].map(async (uuid) => {
+  // Bounded: a 1,312-pair comparison is 2,600+ document requests, and an
+  // unbounded fan-out made Chromium refuse most of them
+  // (ERR_INSUFFICIENT_RESOURCES) — pairs that exist could not be diffed.
+  await mapWithConcurrency(
+    [...edgeUuids],
+    CONCEPT_FETCH_CONCURRENCY,
+    async (uuid) => {
       try {
         const res = await fetch(`${base}/concepts/${encodeURIComponent(uuid)}.json`);
         if (!res.ok) return; // stays absent → the pair resolves as missing-*
@@ -148,7 +156,7 @@ async function loadConceptSet(
       } catch {
         // Network failure — stays absent, honestly unresolved.
       }
-    }),
+    },
   );
 
   return { concepts, labels, incomplete };

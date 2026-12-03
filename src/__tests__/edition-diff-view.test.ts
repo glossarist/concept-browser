@@ -276,4 +276,45 @@ describe('EditionDiffView — from-edition not deployed', () => {
     expect(wrapper.text()).toContain('vim-1984');
     expect(wrapper.text()).not.toContain('Paired concepts');
   });
+
+  it('bounds concurrent concept-document fetches (a 300-pair comparison must not fan out 600 requests at once)', async () => {
+    // Live, the 1,312-pair CIE comparison fired every document request at
+    // once and Chromium refused most of them (ERR_INSUFFICIENT_RESOURCES).
+    const N = 300;
+    const manyWire: Record<string, JsonLdConcept> = {};
+    for (let i = 0; i < N; i++) {
+      const id = `p-${String(i).padStart(3, '0')}`;
+      manyWire[`/data/vim-1984/concepts/${id}.json`] = { ...VIM_1984_1_01, 'gl:identifier': id } as JsonLdConcept;
+      manyWire[`/data/vim-2012/concepts/${id}.json`] = { ...VIM_2012_1_1, 'gl:identifier': id } as JsonLdConcept;
+    }
+    let inFlight = 0, peak = 0, served = 0;
+    globalThis.fetch = vi.fn().mockImplementation(async (url: string | URL | Request) => {
+      const path = typeof url === 'string' ? url : url instanceof URL ? url.pathname : url.url;
+      const respond = (body: unknown) => ({ ok: true, status: 200, json: () => Promise.resolve(body) });
+      if (path === '/datasets.json') return respond(REGISTRY);
+      const manifestMatch = path.match(/^\/data\/([^/]+)\/manifest\.json$/);
+      if (manifestMatch && manifests[manifestMatch[1]!]) return respond(makeManifest(manifests[manifestMatch[1]!] as never));
+      const indexMatch = path.match(/^\/data\/([^/]+)\/index\.json$/);
+      if (indexMatch && indexes[indexMatch[1]!]) return respond(indexes[indexMatch[1]!]);
+      if (path.endsWith('/vim-2012/lineage.json')) {
+        return respond({ registerId: 'vim-2012', edgeCount: N, edges: Array.from({ length: N }, (_, i) => ({ fromUuid: `p-${String(i).padStart(3, '0')}`, toUuid: `vim-1984:p-${String(i).padStart(3, '0')}`, kind: 'supersedes', note: 'modeled in dataset' })) });
+      }
+      if (manyWire[path]) {
+        inFlight++;
+        peak = Math.max(peak, inFlight);
+        await new Promise((r) => setTimeout(r, 2));
+        inFlight--;
+        served++;
+        return respond(manyWire[path]);
+      }
+      return { ok: false, status: 404, json: () => Promise.resolve({}) };
+    }) as unknown as typeof fetch;
+
+    const wrapper = await mountDiff();
+    await vi.waitFor(() => expect(wrapper.text()).toContain(`Paired concepts (${N})`), { timeout: 20_000 });
+    expect(served).toBe(2 * N);
+    // 12 per edition, and the two editions load in parallel.
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(24);
+  }, 30_000);
 });
