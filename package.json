@@ -1,6 +1,6 @@
 {
   "name": "@glossarist/concept-browser",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Vue SPA for browsing Glossarist terminology datasets with cross-reference resolution, graph visualization, and multi-language support",
   "type": "module",
   "bin": {
@@ -102,6 +102,7 @@
     "src",
     "data",
     "public/favicon.svg",
+    "public/embed",
     "astro.config.mjs",
     "index.html",
     "vite.config.ts",
