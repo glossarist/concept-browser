@@ -688,3 +688,4 @@ verify.none: Aucun justificatif n'a été enregistré pour cette entrée.
 verify.valid: vérifié
 verify.notValid: non vérifié
 verify.checkedAt: "vérifié {at}"
+studio.entities.recognizedAs: Reconnue comme

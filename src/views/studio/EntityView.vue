@@ -6,7 +6,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from '../../i18n';
 import { useSiteConfig } from '../../config/use-site-config';
-import { getEntity, verifyItem, formatSummary, ProblemError, type EntityDetail, type VerifyResponse } from '../../lib/register-api';
+import { getEntity, verifyItem, formatSummary, roleLabel, ProblemError, type EntityDetail, type VerifyResponse } from '../../lib/register-api';
 
 const props = defineProps<{ entityId: string }>();
 const route = useRoute();
@@ -69,6 +69,7 @@ onMounted(load);
     <template v-if="entity">
       <h1 class="font-title text-[2rem] text-ink-800 tracking-tight mt-2 mb-1">{{ entity.name }}</h1>
       <p class="text-sm text-ink-400 mb-6">{{ entity.kind }} · {{ register }}<template v-if="entity.status"> · {{ entity.status }}</template></p>
+      <p v-if="entity.roles?.length" class="text-sm text-ink-500 mb-6" data-testid="entity-roles">{{ t('studio.entities.recognizedAs') }} <span class="text-ink-700">{{ entity.roles.map(roleLabel).join(', ') }}</span></p>
 
       <div v-if="verification" class="bg-surface-raised border border-ink-100 rounded-xl px-4 py-3 mb-6" data-testid="entity-verify-result">
         <p class="text-sm font-medium text-ink-700">{{ t('studio.entity.summary') }}</p>

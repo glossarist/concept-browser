@@ -6,7 +6,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from '../../i18n';
 import { useSiteConfig } from '../../config/use-site-config';
-import { listEntities, ProblemError, type EntitySummary } from '../../lib/register-api';
+import { listEntities, roleLabel, ProblemError, type EntitySummary } from '../../lib/register-api';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -87,6 +87,7 @@ function entityLink(e: EntitySummary) {
           <span class="font-serif text-base text-ink-800">{{ e.name }}</span>
           <span class="text-[11px] text-ink-300 whitespace-nowrap">{{ e.kind }}</span>
         </div>
+        <p v-if="e.roles?.length" class="text-xs text-ink-500 mt-1">{{ t('studio.entities.recognizedAs') }} {{ e.roles.map(roleLabel).join(', ') }}</p>
         <div class="flex items-center gap-3 mt-1 text-xs text-ink-400">
           <span>{{ e.attestations }} {{ t('studio.entities.credentials') }}</span>
           <span v-if="e.last_verification?.verified != null" class="text-emerald-600">{{ t('studio.entities.verified', { n: String(e.last_verification.verified) }) }}</span>
