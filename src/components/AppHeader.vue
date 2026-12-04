@@ -124,6 +124,8 @@ onBeforeUnmount(() => document.removeEventListener('click', closeLangOnOutside))
         <button
           @click="toolsOpen = !toolsOpen"
           :aria-label="t('nav.tools')"
+          :aria-expanded="toolsOpen"
+          aria-haspopup="true"
           class="px-2.5 py-1 rounded-lg text-xs font-semibold text-ink-500 hover:text-ink-700 hover:bg-ink-50 transition-colors border border-ink-100 flex items-center gap-1"
           data-testid="tools-menu"
         >

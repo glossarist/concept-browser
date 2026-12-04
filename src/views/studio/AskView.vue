@@ -3,7 +3,8 @@
 // deterministic (mode=search); generation is budgeted and explicit
 // (mode=answer), so the page can never silently spend the daily budget.
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { useI18n, locale } from '../../i18n';
 import { useSiteConfig } from '../../config/use-site-config';
 import { askRegister, ProblemError, type AskResponse, type Citation } from '../../lib/register-api';
@@ -12,7 +13,9 @@ const { t } = useI18n();
 const { config } = useSiteConfig();
 const base = computed(() => String((config.value?.features?.apiBase as string | undefined) ?? ''));
 
+const route = useRoute();
 const q = ref('');
+const askLang = ref<string | null>(null); // an example may carry its own answer language
 const searching = ref(false);
 const answering = ref(false);
 const searchResult = ref<AskResponse | null>(null);
@@ -52,7 +55,7 @@ async function getAnswer() {
   budgetSpent.value = false;
   answering.value = true;
   try {
-    answerResult.value = await askRegister(query, { mode: 'answer', lang: locale.value, base: base.value });
+    answerResult.value = await askRegister(query, { mode: 'answer', lang: askLang.value ?? locale.value, base: base.value });
   } catch (e) {
     error.value = describe(e);
   } finally {
@@ -65,6 +68,28 @@ function citationLink(c: Citation) {
 }
 
 const shown = computed(() => answerResult.value?.citations ?? searchResult.value?.citations ?? []);
+
+// Deep link (/ask?q=…): the landing page hands over a question; retrieval
+// (free) runs at once, the budgeted answer stays an explicit click.
+onMounted(() => {
+  const incoming = route.query.q;
+  if (typeof incoming === 'string' && incoming.trim()) {
+    q.value = incoming;
+    findEntries();
+  }
+});
+
+const examples = computed(() => [
+  { label: t('studio.ask.example.legal'), q: 'What is legal metrology?', lang: null },
+  { label: t('studio.ask.example.measurand'), q: "Qu'est-ce qu'un mesurande ?", lang: 'fra' },
+  { label: t('studio.ask.example.refusal'), q: 'What is the capital of Australia?', lang: null },
+]);
+
+function useExample(ex: { q: string; lang: string | null }) {
+  q.value = ex.q;
+  askLang.value = ex.lang;
+  findEntries();
+}
 </script>
 
 <template>
@@ -88,6 +113,16 @@ const shown = computed(() => answerResult.value?.citations ?? searchResult.value
       </div>
       <p class="text-xs text-ink-300 mt-2">{{ t('studio.ask.hint') }}</p>
     </form>
+
+    <div v-if="!searchResult && !answerResult && !error" class="flex flex-wrap items-center gap-2 mb-6" data-testid="ask-examples">
+      <span class="text-xs text-ink-300">{{ t('studio.ask.examples') }}</span>
+      <button
+        v-for="ex in examples"
+        :key="ex.q"
+        class="text-xs px-3 py-1.5 rounded-full border border-ink-100 text-ink-500 hover:bg-ink-50 transition-colors"
+        @click="useExample(ex)"
+      >{{ ex.label }}</button>
+    </div>
 
     <p v-if="error" class="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2 mb-5" data-testid="ask-error">{{ error }}</p>
     <p v-if="budgetSpent" class="text-xs text-ink-400 mb-5">{{ t('studio.ask.budget') }}</p>
