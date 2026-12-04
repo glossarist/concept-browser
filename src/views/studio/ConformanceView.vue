@@ -22,7 +22,9 @@ const statusClass: Record<string, string> = {
 };
 
 function isUrl(value: string): boolean {
-  return /^https?:\/\//.test(value);
+  // A bare URL only: evidence that merely STARTS with a scheme but carries
+  // text ("https://… — note") is a citation, not a link.
+  return /^https?:\/\/\S+$/.test(value);
 }
 
 onMounted(async () => {
@@ -63,6 +65,7 @@ onMounted(async () => {
                 <a v-if="isUrl(c.evidence)" :href="c.evidence" target="_blank" rel="noopener" class="text-sky-600 hover:underline">{{ c.evidence }}</a>
                 <span v-else class="text-ink-400">{{ c.evidence }}</span>
               </p>
+              <p v-if="c.evidenceNote" class="text-xs text-ink-300 mt-1">{{ c.evidenceNote }}</p>
             </div>
             <span class="text-[11px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full border whitespace-nowrap" :class="statusClass[c.status] || 'text-ink-500 bg-ink-50 border-ink-100'">{{ c.status }}</span>
           </div>
