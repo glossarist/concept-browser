@@ -582,9 +582,6 @@ function loadConceptFile(filePath) {
     if (mc.generic_relations) result._genericRelations = mc.generic_relations;
     if (mc.data.domains) result._domains = mc.data.domains;
     if (mc.dates) result._dates = mc.dates;
-    // Managed-concept docs keep sources either at the top level or under
-    // `data` — every OIML recommendation concept (6,031) uses the latter, and
-    // their authoritative citations were silently dropped.
     const conceptSources = mc.data?.sources ?? mc.sources;
     if (conceptSources) result._sources = conceptSources;
     if (mc.status) result._status = mc.status;
@@ -1767,7 +1764,7 @@ async function processDataset(dir, register, opts) {
   console.log(`Processing ${register}: ${files.length} files`);
   const conceptsDir = path3.join(DATA, register, "concepts");
   fs2.mkdirSync(conceptsDir, { recursive: true });
-  const EMISSION_CACHE_VERSION = 2; // 2: managed-concept sources under `data` are harmonized (OIML citations)
+  const EMISSION_CACHE_VERSION = 2;
   const EMISSION_EXTENSIONS = ["json", "ttl", "jsonld", "tbx", "yaml"];
   const cacheDir = path3.join(ROOT, ".gcb-cache");
   const cachePath = path3.join(cacheDir, `${register}.json`);

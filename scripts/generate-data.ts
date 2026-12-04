@@ -801,7 +801,7 @@ async function processDataset(dir, register, opts) {
   // orphans (source removed, renamed termid, older cache version) are
   // swept below. Bump EMISSION_CACHE_VERSION whenever the per-concept
   // emission logic changes its output shape.
-  const EMISSION_CACHE_VERSION = 1;
+  const EMISSION_CACHE_VERSION = 2; // 2: managed-concept sources under `data` are harmonized (OIML citations)
   const EMISSION_EXTENSIONS = ['json', 'ttl', 'jsonld', 'tbx', 'yaml'];
   const cacheDir = path.join(ROOT, '.gcb-cache');
   const cachePath = path.join(cacheDir, `${register}.json`);
