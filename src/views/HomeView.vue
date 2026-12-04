@@ -7,6 +7,7 @@ import { useDsStyle } from '../utils/dataset-style';
 import { useSiteConfig } from '../config/use-site-config';
 import { useI18n } from '../i18n';
 import HomeSeriesSection from '../components/HomeSeriesSection.vue';
+import HomeCapabilities from '../components/HomeCapabilities.vue';
 
 const store = useVocabularyStore();
 const uiStore = useUiStore();
@@ -120,6 +121,8 @@ function goToGraph() { router.push({ name: 'graph' }); }
         <div class="text-sm text-ink-400 mt-1">{{ t('home.languages') }}</div>
       </div>
     </div>
+
+    <HomeCapabilities />
 
     <!-- Dataset section -->
     <template v-if="filteredDatasets.length === 1">

@@ -193,6 +193,37 @@ export const routes: RouteRecordRaw[] = [
     name: 'resolve',
     component: () => import('../views/ResolveView.vue'),
   },
+  {
+    path: '/ask',
+    name: 'ask',
+    component: () => import('../views/studio/AskView.vue'),
+  },
+  {
+    path: '/sparql',
+    name: 'sparql',
+    component: () => import('../views/studio/SparqlView.vue'),
+  },
+  {
+    path: '/entities',
+    name: 'entities',
+    component: () => import('../views/studio/EntitiesView.vue'),
+  },
+  {
+    path: '/entities/:entityId',
+    name: 'entity',
+    component: () => import('../views/studio/EntityView.vue'),
+    props: true,
+  },
+  {
+    path: '/agents',
+    name: 'agents',
+    component: () => import('../views/studio/AgentsView.vue'),
+  },
+  {
+    path: '/conformance',
+    name: 'conformance',
+    component: () => import('../views/studio/ConformanceView.vue'),
+  },
   // Catch-all for custom content pages (lowest priority)
   {
     path: '/dataset/:registerId/:page',

@@ -606,3 +606,85 @@ editor.help.limit.translationBody: "Une proposition pour une localisation entiè
 editor.help.limit.collectionsTitle: Les collections sont purement locales
 editor.help.limit.collectionsBody: "Les collections ne vivent que dans le localStorage de ce navigateur — elles ne sont jamais écrites dans les données du registre, et effacer les données du site les supprime."
 editor.help.backLink: ← toutes les propositions
+
+# Vitrine du registre (studio)
+nav.tools: Outils
+nav.ask: Interroger le registre
+nav.sparql: Requête (SPARQL)
+nav.entities: Entités reconnues
+nav.agents: Pour les agents IA
+nav.conformance: Conformité
+
+studio.ask.title: Interroger le registre
+studio.ask.intro: Posez une question en langage naturel. Le registre récupère d'abord les entrées correspondantes ; la réponse, si vous la demandez, est générée uniquement à partir de ces entrées et les cite. Une question sans entrée correspondante ne reçoit aucune réponse.
+studio.ask.placeholder: Qu'est-ce que la métrologie légale ?
+studio.ask.find: Trouver des entrées
+studio.ask.finding: Recherche…
+studio.ask.hint: La récupération est gratuite et déterministe. « Répondre avec le registre » consomme une réponse du budget quotidien du registre.
+studio.ask.entriesFound: "{n} entrées trouvées — répondre à partir de ces entrées ?"
+studio.ask.answer: Répondre avec le registre
+studio.ask.answering: Réponse en cours…
+studio.ask.answerNote: "Généré à partir des {n} entrées citées ci-dessous, par le modèle du registre. Vérifiez les sources."
+studio.ask.noAnswer: Le registre n'a pas retourné de réponse pour cette question.
+studio.ask.noEntries: Aucune entrée du registre ne correspond à cette question.
+studio.ask.citations: Sources
+studio.ask.budget: Le budget de réponse du registre est épuisé pour aujourd'hui ; la recherche d'entrées fonctionne toujours.
+
+studio.sparql.title: Interroger toutes les éditions à la fois
+studio.sparql.intro: SPARQL sur l'ensemble du registre — chaque édition, chaque langue, chaque registre en une requête. C'est le sous-ensemble en lecture seule publié par le registre ; une requête qui balaierait tout est refusée avec un rapport de problème plutôt qu'un délai d'attente.
+studio.sparql.example.editions: Une question, toutes les éditions
+studio.sparql.example.multilingual: Une entrée, toutes les langues
+studio.sparql.example.crossTenant: Un terme, à travers les éditions
+studio.sparql.run: Exécuter la requête
+studio.sparql.running: Exécution…
+studio.sparql.rows: "{n} lignes en {ms} ms"
+studio.sparql.empty: La requête n'a retourné aucune ligne.
+studio.sparql.limit: "Affichage des {n} premières lignes."
+studio.sparql.endpoint: Point d'accès en lecture seule — GET /sparql?query=… — le même que celui de l'API et des captures.
+
+studio.entities.title: Entités reconnues
+studio.entities.intro: Les organisations et classes de rôles reconnues par la procédure publiée de ce registre — lues dans la configuration de flux de travail du registre, chacune avec un justificatif de reconnaissance que quiconque peut vérifier.
+studio.entities.register: Registre
+studio.entities.credentials: justificatifs
+studio.entities.verified: "{n} vérifiés"
+studio.entities.none: Aucune entité reconnue n'est enregistrée pour ce registre.
+
+studio.entity.verify: Vérifier les justificatifs
+studio.entity.verifying: Vérification…
+studio.entity.summary: Vérification
+studio.entity.checkedAt: "vérifié {at}"
+studio.entity.noAttestations: Aucun justificatif n'est enregistré pour cette entité.
+studio.entity.valid: vérifié
+studio.entity.notValid: non vérifié
+
+studio.agents.title: Pour les agents IA
+studio.agents.intro: Le registre parle le Model Context Protocol (MCP), l'interface utilisée par les agents IA. Connectez n'importe quel client MCP — Claude, un agent d'IDE, un outil du JCGM — et le registre devient une source que l'agent consulte, avec citations, au lieu d'un texte qu'il devine.
+studio.agents.endpoint: Point d'accès
+studio.agents.tools: Outils proposés (récupérés en direct)
+studio.agents.example: Exemple — interroger via un agent
+
+studio.conformance.title: Conformité, avec preuves
+studio.conformance.intro: La fiche de déclaration lisible par machine du registre, rendue en direct. Chaque classe indique réussi ou partiel et renvoie à la preuve qui l'établit — un identifiant de build, une API, un cas de suite de tests ou une réserve sur les données.
+studio.conformance.generated: "généré {at}"
+studio.conformance.note: Cette page rend GET /conformance ; elle ne peut rien déclarer que le service ne rapporte pas.
+
+studio.home.heading: Ce que ce registre peut faire
+studio.home.ask: Interroger le registre
+studio.home.askBody: Des questions en langage naturel, avec réponses citées — ou un non honnête.
+studio.home.sparql: Interroger toutes les éditions
+studio.home.sparqlBody: SPARQL à travers éditions, langues et registres — une question, toutes les données.
+studio.home.entities: Entités reconnues
+studio.home.entitiesBody: Les organisations nommées par la procédure, chacune avec un justificatif vérifiable.
+studio.home.agents: Pour les agents IA
+studio.home.agentsBody: Le point d'accès Model Context Protocol — le registre comme source consultée par les agents.
+studio.home.conformance: Conformité, avec preuves
+studio.home.conformanceBody: Chaque affirmation du registre, liée à l'URL qui la prouve.
+
+verify.title: Justificatifs vérifiables
+verify.intro: Vérifiez les justificatifs du registre pour cette entrée — anonyme, accessible à tous.
+verify.button: Vérifier les justificatifs
+verify.checking: Vérification…
+verify.none: Aucun justificatif n'a été enregistré pour cette entrée.
+verify.valid: vérifié
+verify.notValid: non vérifié
+verify.checkedAt: "vérifié {at}"

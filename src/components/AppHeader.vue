@@ -16,6 +16,18 @@ const { config: siteConfig, localizedTitle } = useSiteConfig();
 const { locale, t, setLocale } = useI18n();
 const searchInput = ref('');
 const langOpen = ref(false);
+const toolsOpen = ref(false);
+
+const toolItems = computed(() => {
+  const f = siteConfig.value?.features ?? {};
+  const items: { name: string; label: string }[] = [];
+  if (f.ask) items.push({ name: 'ask', label: t('nav.ask') });
+  if (f.sparql) items.push({ name: 'sparql', label: t('nav.sparql') });
+  if (f.entities) items.push({ name: 'entities', label: t('nav.entities') });
+  if (f.agents) items.push({ name: 'agents', label: t('nav.agents') });
+  if (f.conformance) items.push({ name: 'conformance', label: t('nav.conformance') });
+  return items;
+});
 
 const uiLanguages = computed(() => siteConfig.value?.uiLanguages || []);
 const showLangSelector = computed(() => uiLanguages.value.length > 1);
@@ -43,6 +55,7 @@ function selectLang(code: string) {
 
 function closeLangOnOutside(e: MouseEvent) {
   if (langOpen.value) langOpen.value = false;
+  if (toolsOpen.value) toolsOpen.value = false;
 }
 
 onMounted(() => document.addEventListener('click', closeLangOnOutside));
@@ -104,6 +117,28 @@ onBeforeUnmount(() => document.removeEventListener('click', closeLangOnOutside))
       <!-- Stats -->
       <div class="text-xs text-ink-400 flex-shrink-0 hidden md:block">
         {{ store.datasetList.length }} {{ t('header.datasets') }}
+      </div>
+
+      <!-- Tools: the register's showcase surfaces (only when enabled) -->
+      <div v-if="toolItems.length" class="relative flex-shrink-0" @click.stop>
+        <button
+          @click="toolsOpen = !toolsOpen"
+          :aria-label="t('nav.tools')"
+          class="px-2.5 py-1 rounded-lg text-xs font-semibold text-ink-500 hover:text-ink-700 hover:bg-ink-50 transition-colors border border-ink-100 flex items-center gap-1"
+          data-testid="tools-menu"
+        >
+          {{ t('nav.tools') }}
+          <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+        </button>
+        <div v-if="toolsOpen" class="absolute right-0 top-full mt-1 bg-surface-raised border border-ink-100 rounded-lg shadow-lg py-1 min-w-[180px] z-50">
+          <router-link
+            v-for="item in toolItems"
+            :key="item.name"
+            :to="{ name: item.name }"
+            @click="toolsOpen = false"
+            class="block w-full text-left px-3 py-1.5 text-sm text-ink-600 hover:bg-ink-50 transition-colors"
+          >{{ item.label }}</router-link>
+        </div>
       </div>
 
       <!-- Language selector -->
