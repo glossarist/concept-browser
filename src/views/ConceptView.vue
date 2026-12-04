@@ -3,6 +3,7 @@ import { computed, watch, ref, onMounted, onUnmounted, defineAsyncComponent } fr
 import { useRouter } from 'vue-router';
 import { useVocabularyStore } from '../stores/vocabulary';
 import ConceptDetail from '../components/ConceptDetail.vue';
+import VerifyCredential from '../components/registry/VerifyCredential.vue';
 import SameStandardPane from '../components/SameStandardPane.vue';
 import ShortcutsModal from '../components/ShortcutsModal.vue';
 import { useConceptEdges } from '../composables/use-concept-edges';
@@ -348,6 +349,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
         <!-- Detail mode -->
         <div v-else class="detail-layout" :class="{ 'has-standard-pane': hasSameStandardTerms }">
           <div class="detail-main">
+            <VerifyCredential :register-id="registerId" :concept-id="concept.id" />
             <ConceptDetail
               :concept="concept as any"
               :manifest="manifest"

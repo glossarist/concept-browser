@@ -645,3 +645,85 @@ editor.help.limit.translationBody: "A proposal for a brand-new localization stor
 editor.help.limit.collectionsTitle: Collections are local only
 editor.help.limit.collectionsBody: "Collections live only in this browser's localStorage — they are never written to register data, and clearing site data erases them."
 editor.help.backLink: ← all proposals
+
+# Register showcase (studio) — Ask, SPARQL, Entities, Agents, Conformance
+nav.tools: Tools
+nav.ask: Ask the register
+nav.sparql: Query (SPARQL)
+nav.entities: Recognized entities
+nav.agents: For AI agents
+nav.conformance: Conformance
+
+studio.ask.title: Ask the register
+studio.ask.intro: Ask in plain language. The register first retrieves the entries that match; the answer, when you ask for one, is generated over those entries only and cites them. A question with no matching entry gets no answer.
+studio.ask.placeholder: What is legal metrology?
+studio.ask.find: Find entries
+studio.ask.finding: Searching…
+studio.ask.hint: Retrieval is free and deterministic. "Answer with the register" spends one answer from the register's daily budget.
+studio.ask.entriesFound: "{n} entries found — answer from these entries?"
+studio.ask.answer: Answer with the register
+studio.ask.answering: Answering…
+studio.ask.answerNote: "Generated from the {n} entries cited below, by the register's own model. Check the sources."
+studio.ask.noAnswer: The register returned no answer for this question.
+studio.ask.noEntries: No entry in the register matches this question.
+studio.ask.citations: Sources
+studio.ask.budget: The register's answering budget is spent for today; entry search still works.
+
+studio.sparql.title: Query every edition at once
+studio.sparql.intro: SPARQL over the whole register — every edition, every language, every register in one query. This is the read-only subset the register publishes; a query that would scan everything is refused with a problem report rather than a timeout.
+studio.sparql.example.editions: One question, every edition
+studio.sparql.example.multilingual: One entry, every language
+studio.sparql.example.crossTenant: One term, across editions
+studio.sparql.run: Run query
+studio.sparql.running: Running…
+studio.sparql.rows: "{n} rows in {ms} ms"
+studio.sparql.empty: The query returned no rows.
+studio.sparql.limit: "Showing the first {n} rows."
+studio.sparql.endpoint: Read-only endpoint — GET /sparql?query=… — the same endpoint the API and the captures use.
+
+studio.entities.title: Recognized entities
+studio.entities.intro: The organizations and role classes this register's published procedure recognizes — read from the register's own workflow configuration, each with a recognition credential anyone can verify.
+studio.entities.register: Register
+studio.entities.credentials: credentials
+studio.entities.verified: "{n} verified"
+studio.entities.none: No recognized entities are recorded for this register.
+
+studio.entity.verify: Verify credentials
+studio.entity.verifying: Verifying…
+studio.entity.summary: Verification
+studio.entity.checkedAt: "checked {at}"
+studio.entity.noAttestations: No credential is recorded for this entity.
+studio.entity.valid: verified
+studio.entity.notValid: not verified
+
+studio.agents.title: For AI agents
+studio.agents.intro: The register speaks the Model Context Protocol (MCP), the interface AI agents use. Connect any MCP client — Claude, an IDE agent, a JCGM tool — and the register becomes a source the agent consults, with citations, instead of a text it guesses from.
+studio.agents.endpoint: Endpoint
+studio.agents.tools: Tools offered (fetched live)
+studio.agents.example: Example — ask through an agent
+
+studio.conformance.title: Conformance, with evidence
+studio.conformance.intro: The register's own machine-readable claim sheet, rendered live. Each class states pass or partial and links to the evidence that proves it — a build id, an API, a suite case, or a dataset caveat.
+studio.conformance.generated: "generated {at}"
+studio.conformance.note: This page renders GET /conformance; it cannot claim anything the service does not report.
+
+studio.home.heading: What this register can do
+studio.home.ask: Ask the register
+studio.home.askBody: Plain-language questions, answered over the entries with citations — or an honest no.
+studio.home.sparql: Query every edition
+studio.home.sparqlBody: SPARQL across editions, languages and registers — one question, all the data.
+studio.home.entities: Recognized entities
+studio.home.entitiesBody: The organizations the procedure names, each with a credential you can verify.
+studio.home.agents: For AI agents
+studio.home.agentsBody: The Model Context Protocol endpoint — the register as a source agents consult.
+studio.home.conformance: Conformance, with evidence
+studio.home.conformanceBody: Every claim the register makes, linked to the URL that proves it.
+
+verify.title: Verifiable credentials
+verify.intro: Check the register's credentials for this entry — anonymous, anyone can run it.
+verify.button: Check credentials
+verify.checking: Checking…
+verify.none: No credential has been recorded for this entry.
+verify.valid: verified
+verify.notValid: not verified
+verify.checkedAt: "checked {at}"

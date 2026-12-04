@@ -112,6 +112,17 @@ export interface SiteFeatures {
   about?: boolean;
   search?: boolean;
   poweredBy?: PoweredByConfig;
+  /** Showcase surfaces — each renders only when the site enables it. */
+  ask?: boolean;
+  sparql?: boolean;
+  /** true = every register; a string picks the default register. */
+  entities?: boolean | string;
+  agents?: boolean;
+  conformance?: boolean;
+  /** Entry-credential verification: true, or a register-id allowlist. */
+  verification?: boolean | string[];
+  /** Register API origin; same origin (where the worker serves /v1) by default. */
+  apiBase?: string;
 }
 
 // === Analytics ===
