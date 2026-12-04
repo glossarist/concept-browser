@@ -171,7 +171,7 @@ export type ConformanceReport = {
   service: string;
   build: string;
   generatedAt: string;
-  conformanceClasses: { id: string; description: string; status: string; evidence?: string }[];
+  conformanceClasses: { id: string; description: string; status: string; evidence?: string; evidenceNote?: string }[];
 };
 
 export function conformance(base = ''): Promise<ConformanceReport> {
