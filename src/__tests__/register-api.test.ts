@@ -2,7 +2,7 @@
 // tested without network; problem mapping is tested against the exact RFC 9457
 // shape the worker emits (type: https://glossarist.org/problems/<code>).
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { apiUrl, formatSummary, askRegister, ProblemError, sparqlRows, type SparqlJson } from '../lib/register-api';
+import { apiUrl, formatSummary, roleLabel, askRegister, ProblemError, sparqlRows, type SparqlJson } from '../lib/register-api';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -33,6 +33,12 @@ describe('register-api — pure normalization', () => {
       ],
     });
     expect(sparqlRows({})).toEqual({ vars: [], rows: [] });
+  });
+
+  it('turns a role key into words', () => {
+    expect(roleLabel('registerOwner')).toBe('register owner');
+    expect(roleLabel('controlBody')).toBe('control body');
+    expect(roleLabel('user')).toBe('user');
   });
 
   it('summarizes verification exactly as the read model counts it', () => {

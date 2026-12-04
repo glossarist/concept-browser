@@ -727,3 +727,4 @@ verify.none: No credential has been recorded for this entry.
 verify.valid: verified
 verify.notValid: not verified
 verify.checkedAt: "checked {at}"
+studio.entities.recognizedAs: Recognized as

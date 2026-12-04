@@ -134,6 +134,8 @@ export type EntitySummary = {
   name: string;
   kind: string;
   status?: string;
+  /** Roles the recognition credential names, as the procedure config spells them. */
+  roles?: string[];
   attestations: number;
   last_verification?: { verified?: number } | null;
 };
@@ -149,6 +151,7 @@ export type EntityDetail = {
   uuid: string;
   name: string;
   kind: string;
+  roles?: string[];
   identifier?: string | null;
   country?: string | null;
   status?: string;
@@ -158,6 +161,11 @@ export type EntityDetail = {
 
 export function getEntity(register: string, uuid: string, base = ''): Promise<EntityDetail> {
   return request<EntityDetail>(apiUrl(`/v1/entities/${encodeURIComponent(uuid)}?${new URLSearchParams({ register })}`, base));
+}
+
+/** Pure: a role key as words ("registerOwner" → "register owner"). */
+export function roleLabel(role: string): string {
+  return role.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase();
 }
 
 /** Pure: one-line summary for verification chips. */
