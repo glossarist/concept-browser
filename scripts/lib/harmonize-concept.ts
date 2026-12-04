@@ -45,7 +45,11 @@ export function loadConceptFile(filePath: string): HarmonizedConcept {
     if (mc.generic_relations) result._genericRelations = mc.generic_relations as any;
     if (mc.data!.domains) result._domains = mc.data!.domains;
     if (mc.dates) result._dates = mc.dates as any;
-    if (mc.sources) result._sources = mc.sources as any;
+    // Managed-concept docs keep sources either at the top level or under
+    // `data` — every OIML recommendation concept (6,031) uses the latter, and
+    // their authoritative citations were silently dropped.
+    const conceptSources = mc.data?.sources ?? mc.sources;
+    if (conceptSources) result._sources = conceptSources as any;
     if (mc.status) result._status = mc.status;
     if (mc.schema_version) result._schemaVersion = mc.schema_version;
     if (mc.date_accepted) result._dateAccepted = mc.date_accepted;
