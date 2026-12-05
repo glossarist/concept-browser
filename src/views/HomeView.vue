@@ -23,6 +23,14 @@ function tagBadgeStyle(dsId: string) {
     : { backgroundColor: s.light, color: '#ffffff' };
 }
 const exploring = ref(false);
+const askQuery = ref('');
+
+// The landing page invites the question; the Ask page does the work
+// (retrieval there is free and auto-runs from the ?q= deep link).
+function askQuestion() {
+  const q = askQuery.value.trim();
+  if (q) router.push({ name: 'ask', query: { q } });
+}
 
 async function exploreRandom() {
   exploring.value = true;
@@ -86,6 +94,21 @@ function goToGraph() { router.push({ name: 'graph' }); }
         {{ localizedDescription || 'Explore standardized terminology datasets from ISO and IEC technical committees. Browse concepts, definitions, and cross-references across multilingual vocabularies.' }}
       </p>
 
+      <!-- Ask the register, right on the landing page (when the site enables it) -->
+      <form v-if="siteConfig?.features?.ask" class="flex flex-col sm:flex-row gap-2 max-w-xl mt-6" @submit.prevent="askQuestion">
+        <input
+          v-model="askQuery"
+          type="text"
+          :placeholder="t('studio.ask.placeholder')"
+          :aria-label="t('studio.ask.title')"
+          class="flex-1 px-4 py-2.5 text-sm bg-surface-raised border border-ink-100 rounded-lg outline-none focus:ring-2 focus:ring-ink-200"
+          data-testid="home-ask-input"
+        />
+        <button type="submit" class="btn-primary flex items-center justify-center gap-2 disabled:opacity-50" :disabled="!askQuery.trim()" data-testid="home-ask-button">
+          {{ t('studio.ask.find') }}
+        </button>
+      </form>
+
       <!-- Edition-series section (renders only if multi-edition series exist) -->
       <HomeSeriesSection />
 
@@ -106,6 +129,9 @@ function goToGraph() { router.push({ name: 'graph' }); }
       </div>
     </div>
 
+    <!-- What the register can do — above the fold, before the numbers -->
+    <HomeCapabilities />
+
     <!-- Stats -->
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-px bg-ink-100/60 rounded-xl overflow-hidden mb-10 sm:mb-14">
       <div class="bg-surface-raised px-4 sm:px-6 py-5 animate-entrance" style="animation-delay: 80ms">
@@ -121,8 +147,6 @@ function goToGraph() { router.push({ name: 'graph' }); }
         <div class="text-sm text-ink-400 mt-1">{{ t('home.languages') }}</div>
       </div>
     </div>
-
-    <HomeCapabilities />
 
     <!-- Dataset section -->
     <template v-if="filteredDatasets.length === 1">

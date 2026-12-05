@@ -728,3 +728,7 @@ verify.valid: verified
 verify.notValid: not verified
 verify.checkedAt: "checked {at}"
 studio.entities.recognizedAs: Recognized as
+studio.ask.examples: Try one of these
+studio.ask.example.legal: What is legal metrology?
+studio.ask.example.measurand: Qu'est-ce qu'un mesurande ?
+studio.ask.example.refusal: What is the capital of Australia?
