@@ -109,6 +109,10 @@ function goToGraph() { router.push({ name: 'graph' }); }
         </button>
       </form>
 
+      <!-- What the register can do — directly under the question box, before
+           the editions timeline, so it is seen without scrolling on a laptop. -->
+      <HomeCapabilities />
+
       <!-- Edition-series section (renders only if multi-edition series exist) -->
       <HomeSeriesSection />
 
@@ -128,9 +132,6 @@ function goToGraph() { router.push({ name: 'graph' }); }
         </button>
       </div>
     </div>
-
-    <!-- What the register can do — above the fold, before the numbers -->
-    <HomeCapabilities />
 
     <!-- Stats -->
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-px bg-ink-100/60 rounded-xl overflow-hidden mb-10 sm:mb-14">
