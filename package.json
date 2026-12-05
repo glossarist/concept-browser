@@ -15,7 +15,7 @@
     "validate:yaml": "tsx scripts/validate-yaml.ts",
     "validate:links": "tsx scripts/validate-links.ts",
     "validate:shacl": "tsx scripts/validate-shacl.ts",
-    "pretest": "tsx scripts/check-syntax.ts",
+    "pretest": "tsx scripts/check-syntax.ts && npm run check:twins",
     "prebuild": "tsx scripts/check-syntax.ts",
     "fetch-datasets": "tsx scripts/fetch-datasets.ts",
     "generate-data": "tsx scripts/generate-data.ts",
@@ -24,14 +24,15 @@
     "build:full": "npm run generate-ontology && npm run fetch-datasets && npm run generate-data && tsx scripts/build-edges.ts && npm run validate:links && npm run build",
     "build:site": "concept-browser --site build",
     "build:scripts": "node scripts/build-scripts.mjs",
-    "prepublishOnly": "npm run build:scripts",
+    "prepublishOnly": "npm run build:scripts && npm run check:twins",
     "smoke": "tsx scripts/smoke.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "mutation:test": "stryker run stryker.config.mjs",
     "dev:astro": "astro dev",
     "build:astro": "astro build",
-    "preview:astro": "astro preview"
+    "preview:astro": "astro preview",
+    "check:twins": "node scripts/check-twins.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.3",
