@@ -55,6 +55,7 @@ Commands:
   site       Same as build
   normalize  NFC-normalize YAML files in .datasets/
   doctor     Diagnose the local environment (deps, datasets, shapes, context)
+  serve      Preview a built site locally (--dir dist --port 4321 --api <register origin>)
 
 Options:
   --site <id>  Site config ID (looks for site-config.yml in CWD)
@@ -377,6 +378,12 @@ Environment:
   if (cmd === 'doctor') {
     const { main: doctorMain } = await import('../scripts/doctor.js');
     await doctorMain();
+    return;
+  }
+
+  if (cmd === 'serve') {
+    const { serveMain } = await import('../scripts/serve.js');
+    await serveMain({ dir: named.dir, port: named.port, basePath: config?.basePath ?? null, api: named.api ?? null });
     return;
   }
 
