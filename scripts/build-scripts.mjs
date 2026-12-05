@@ -13,7 +13,11 @@ const files = globSync('scripts/*.ts').filter(f =>
   !f.includes('__tests__') && !DEV_ONLY.has(f),
 );
 
-await Promise.all(files.map(async (file) => {
+// Sequential, in file order — never concurrent. A twin (e.g. the compiled
+// extract-source-refs.js) is imported by its siblings; a concurrent compile
+// can read a twin mid-rewrite and bundle `void 0` in its place (#289). The
+// set is small enough that the deterministic order costs nothing.
+for (const file of files) {
   const outfile = file.replace(/\.ts$/, '.js');
   await build({
     entryPoints: [file],
@@ -26,6 +30,6 @@ await Promise.all(files.map(async (file) => {
     logLevel: 'info',
   });
   console.log(`  ${relative(process.cwd(), file)} → ${relative(process.cwd(), outfile)}`);
-}));
+}
 
 console.log(`\nCompiled ${files.length} scripts.`);
