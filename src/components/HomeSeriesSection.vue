@@ -130,7 +130,7 @@ function openDataset(registerId: string) {
   display: inline-block;
 }
 .series-section-title {
-  font-family: 'DM Serif Display', Georgia, serif;
+  font-family: var(--font-heading);
   font-size: 28px;
   color: var(--hs-ink);
   letter-spacing: -0.015em;
@@ -138,7 +138,7 @@ function openDataset(registerId: string) {
   margin: 0;
 }
 .series-section-sub {
-  font-family: 'DM Sans', system-ui, sans-serif;
+  font-family: var(--font-body);
   font-size: 12px;
   color: var(--hs-ink-mute);
   margin-top: 4px;
@@ -148,7 +148,7 @@ function openDataset(registerId: string) {
 
 .series-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
   gap: 1.25rem;
 }
 
@@ -169,7 +169,7 @@ function openDataset(registerId: string) {
   margin-bottom: 14px;
 }
 .series-article-title {
-  font-family: 'DM Serif Display', Georgia, serif;
+  font-family: var(--font-heading);
   font-size: 17px;
   color: var(--hs-ink);
   line-height: 1.15;
@@ -177,7 +177,7 @@ function openDataset(registerId: string) {
   margin: 0;
 }
 .series-article-meta {
-  font-family: 'DM Sans', system-ui, sans-serif;
+  font-family: var(--font-body);
   font-size: 10.5px;
   color: var(--hs-ink-mute);
   letter-spacing: 0.04em;
@@ -240,7 +240,7 @@ function openDataset(registerId: string) {
 }
 
 .timeline-year {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 14px;
   font-weight: 600;
   color: var(--hs-ink);
@@ -251,7 +251,7 @@ function openDataset(registerId: string) {
 }
 
 .timeline-status {
-  font-family: 'DM Sans', system-ui, sans-serif;
+  font-family: var(--font-body);
   font-size: 8.5px;
   color: var(--hs-ink-mute);
   text-transform: uppercase;

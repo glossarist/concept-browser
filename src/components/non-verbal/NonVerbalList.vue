@@ -111,7 +111,7 @@ function labelOf(r: StructuralEntityRef): string {
   font-weight: 500;
 }
 .nv-list__id {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 0.6875rem;
   color: var(--ink-400, #888);
 }

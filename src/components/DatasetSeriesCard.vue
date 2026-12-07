@@ -168,14 +168,14 @@ function memberBadge(member: { isCurrent: boolean; isActive: boolean; status: st
   color: var(--sc-gold-deep);
 }
 .series-key {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--sc-ink-mute);
   font-weight: 600;
 }
 
 .series-title {
-  font-family: 'DM Serif Display', Georgia, serif;
+  font-family: var(--font-heading);
   font-size: 15px;
   color: var(--sc-ink);
   margin: 0 0 4px;
@@ -184,7 +184,7 @@ function memberBadge(member: { isCurrent: boolean; isActive: boolean; status: st
 }
 
 .series-meta {
-  font-family: 'DM Sans', system-ui, sans-serif;
+  font-family: var(--font-body);
   font-size: 10.5px;
   color: var(--sc-ink-mute);
   margin-bottom: 10px;
@@ -234,7 +234,7 @@ function memberBadge(member: { isCurrent: boolean; isActive: boolean; status: st
 .series-compare {
   display: inline-block;
   margin: 0 6px 6px;
-  font-family: 'DM Sans', system-ui, sans-serif;
+  font-family: var(--font-body);
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -248,7 +248,7 @@ function memberBadge(member: { isCurrent: boolean; isActive: boolean; status: st
 }
 
 .series-year {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 12.5px;
   font-weight: 600;
   color: var(--sc-ink);
@@ -265,7 +265,7 @@ function memberBadge(member: { isCurrent: boolean; isActive: boolean; status: st
   min-width: 0;
 }
 .series-ref {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 10.5px;
   color: var(--sc-ink-soft);
   white-space: nowrap;
@@ -273,7 +273,7 @@ function memberBadge(member: { isCurrent: boolean; isActive: boolean; status: st
   text-overflow: ellipsis;
 }
 .series-concepts {
-  font-family: 'DM Sans', system-ui, sans-serif;
+  font-family: var(--font-body);
   font-size: 9px;
   color: var(--sc-ink-mute);
   font-style: italic;
@@ -282,7 +282,7 @@ function memberBadge(member: { isCurrent: boolean; isActive: boolean; status: st
 }
 
 .series-badge {
-  font-family: 'DM Sans', system-ui, sans-serif;
+  font-family: var(--font-body);
   font-size: 8.5px;
   font-weight: 700;
   text-transform: uppercase;
