@@ -1917,6 +1917,7 @@ writeJson(path.join(PUBLIC, 'site-config.json'), {
   pages: processedPages.length > 0 ? processedPages : undefined,
   contributors: config.contributors || undefined,
   copyright: config.copyright || undefined,
+  colors: config.colors || undefined,
 });
 console.log('Generated site-config.json');
 

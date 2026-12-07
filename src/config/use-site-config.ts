@@ -4,6 +4,7 @@ import type { DatasetGroup } from './types';
 import { synthesizePages } from './page-types';
 import { locale } from '../i18n';
 import { buildFontVariables, type BrandingFontsLike } from '../utils/font-variables';
+import { renderBrandColorRules } from '../utils/brand-colors';
 
 export interface RuntimeSiteConfig {
   id: string;
@@ -20,6 +21,8 @@ export interface RuntimeSiteConfig {
   uiLanguages?: { code: string; label: string }[];
   branding?: {
     primaryColor?: string;
+    /** Accent for the dark theme; defaults to primaryColor. */
+    darkPrimaryColor?: string;
     darkColor?: string;
     fonts?: {
       title?: { family: string; source: string; weights?: number[]; url?: string; category?: 'serif' | 'sans-serif' | 'monospace' };
@@ -77,27 +80,25 @@ function loadFont(font: { family: string; source: string; weights?: number[]; ur
   }
 }
 
-function hexToRgb(hex: string): [number, number, number] {
-  const h = hex.replace('#', '');
-  return [
-    parseInt(h.substring(0, 2), 16),
-    parseInt(h.substring(2, 4), 16),
-    parseInt(h.substring(4, 6), 16),
-  ];
-}
+// The brand colors go into a stylesheet scoped per theme (see
+// utils/brand-colors.ts) — never inline on <html>, which would outrank the
+// dark-theme rules.
+const BRAND_STYLE_ID = 'brand-color-rules';
 
-function applyBranding(config: RuntimeSiteConfig) {
+export function applyBranding(config: RuntimeSiteConfig) {
   const root = document.documentElement;
   const b = config.branding;
   if (!b) return;
 
-  if (b.primaryColor) {
-    root.style.setProperty('--brand-primary', b.primaryColor);
-    const [r, g, bl] = hexToRgb(b.primaryColor);
-    root.style.setProperty('--brand-primary-rgb', `${r}, ${g}, ${bl}`);
-  }
-  if (b.darkColor) {
-    root.style.setProperty('--brand-dark', b.darkColor);
+  const colorRules = renderBrandColorRules(b);
+  if (colorRules) {
+    let el = document.getElementById(BRAND_STYLE_ID);
+    if (!el) {
+      el = document.createElement('style');
+      el.id = BRAND_STYLE_ID;
+      document.head.appendChild(el);
+    }
+    el.textContent = colorRules;
   }
 
   if (b.fonts && (b.fonts.title || b.fonts.heading || b.fonts.header || b.fonts.body || b.fonts.mono)) {
