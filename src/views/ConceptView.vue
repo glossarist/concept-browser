@@ -202,7 +202,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
          Sits ABOVE the content (not floating, doesn't block anything). -->
     <div
       v-if="!conceptLoading && !localError && concept"
-      class="flex-shrink-0 w-full max-w-7xl mx-auto mb-4 flex items-center justify-between gap-4 pb-3 border-b border-ink-100 dark:border-ink-700"
+      class="flex-shrink-0 w-full max-w-7xl mx-auto mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-3 border-b border-ink-100 dark:border-ink-700"
     >
       <nav aria-label="View mode" class="inline-flex gap-1 p-1 rounded-lg bg-surface-alt dark:bg-ink-800" role="tablist">
         <button
