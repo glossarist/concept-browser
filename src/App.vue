@@ -44,7 +44,10 @@ onUnmounted(() => {
     <AppHeader />
     <div class="flex flex-1 overflow-hidden">
       <AppSidebar />
-      <main ref="mainRef" class="flex-1 overflow-y-auto bg-surface flex flex-col">
+      <!-- [&>*]:w-full — the views center themselves with mx-auto, which disables
+           cross-axis stretch on a flex item; without an explicit width the browser
+           sizes them to intrinsic min-content, wider than small viewports. -->
+      <main ref="mainRef" class="flex-1 overflow-y-auto bg-surface flex flex-col [&>*]:w-full">
         <div v-if="!appReady" class="flex items-center justify-center h-[70vh]">
           <div class="w-full max-w-md px-6 space-y-6">
             <!-- Title skeleton -->
