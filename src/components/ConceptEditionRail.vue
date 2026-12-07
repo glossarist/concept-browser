@@ -195,7 +195,7 @@ function edgeLabel(entry: EditionEntry): string {
               v-if="entry.isCurrentEdition"
               class="badge text-[9px] flex-shrink-0"
               :class="entry.edgeType === 'self' ? 'badge-blue' : 'badge-gray'"
-              style="background: rgba(184, 147, 90, 0.18); color: #8C6A3A; border: 1px solid rgba(184, 147, 90, 0.35);"
+              style="background: color-mix(in srgb, var(--gold-accent) 18%, transparent); color: var(--gold-accent-deep); border: 1px solid color-mix(in srgb, var(--gold-accent) 35%, transparent);"
               :title="t('concept.currentEdition')"
             >✦ {{ t('concept.currentEdition') }}</span>
             <span
