@@ -10,7 +10,9 @@
   --color-ink-50: #f0f0f4;
   --color-ink-100: #dddde6;
   --color-ink-200: #b8b9cc;
-  --color-ink-300: #8d8faa;
+  /* ink-300 carries 9-12px labels and counts: it must clear WCAG AA (4.5:1) on
+     the light surfaces in both themes, which is why it sits just above ink-400. */
+  --color-ink-300: #6a6c8d;
   --color-ink-400: #636588;
   --color-ink-500: #484a6e;
   --color-ink-600: #36385a;
@@ -398,8 +400,8 @@
   --color-ink-50: #161728;
   --color-ink-100: #484a6e;
   --color-ink-200: #484a6e;
-  --color-ink-300: #636588;
-  --color-ink-400: #7a7c9a;
+  --color-ink-300: #8789aa;
+  --color-ink-400: #989ab6;
   --color-ink-500: #9d9fbb;
   --color-ink-600: #b8b9cc;
   --color-ink-700: #c8c9d8;
@@ -412,7 +414,7 @@
   --brand-primary-rgb: 255, 93, 93;
   --brand-dark: #1a1b2e;
   --gold-accent: #D4AF6E;
-  --gold-accent-deep: #B8935A;
+  --gold-accent-deep: #D4AF6E;
 }
 
 .dark .concept-link,
@@ -447,8 +449,8 @@
 .dark .text-ink-700 { color: #c8c9d8 !important; }
 .dark .text-ink-600 { color: #b8b9cc !important; }
 .dark .text-ink-500 { color: #9d9fbb !important; }
-.dark .text-ink-400 { color: #7a7c9a !important; }
-.dark .text-ink-300 { color: #636588 !important; }
+.dark .text-ink-400 { color: #989ab6 !important; }
+.dark .text-ink-300 { color: #8789aa !important; }
 .dark .text-ink-200 { color: #484a6e !important; }
 .dark .text-ink-100 { color: #484a6e !important; }
 
