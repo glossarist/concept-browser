@@ -21,6 +21,7 @@ var SNAKE_TO_CAMEL = {
   dataset_groups: "datasetGroups",
   dataset_translations: "datasetTranslations",
   primary_color: "primaryColor",
+  dark_primary_color: "darkPrimaryColor",
   dark_color: "darkColor",
   owner_name: "ownerName",
   owner_url: "ownerUrl",

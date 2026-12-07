@@ -31,6 +31,7 @@ var SNAKE_TO_CAMEL = {
   dataset_groups: "datasetGroups",
   dataset_translations: "datasetTranslations",
   primary_color: "primaryColor",
+  dark_primary_color: "darkPrimaryColor",
   dark_color: "darkColor",
   owner_name: "ownerName",
   owner_url: "ownerUrl",
@@ -2703,7 +2704,8 @@ writeJson(path3.join(PUBLIC, "site-config.json"), {
   email: config.email,
   pages: processedPages.length > 0 ? processedPages : void 0,
   contributors: config.contributors || void 0,
-  copyright: config.copyright || void 0
+  copyright: config.copyright || void 0,
+  colors: config.colors || void 0
 });
 console.log("Generated site-config.json");
 var total = Object.values(counts).reduce((s, n) => s + n, 0);

@@ -63,6 +63,8 @@ export interface FaviconConfig {
 
 export interface SiteBranding {
   primaryColor?: string;
+  /** Accent for the dark theme (`html.dark`). Defaults to primaryColor. */
+  darkPrimaryColor?: string;
   darkColor?: string;
   fonts?: {
     /** Most prominent display text on each page — home hero, concept name
