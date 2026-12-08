@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useVocabularyStore } from '../stores/vocabulary';
-import { useUiStore } from '../stores/ui';
 import { useRouter } from 'vue-router';
 import { useDsStyle } from '../utils/dataset-style';
 import { useSiteConfig } from '../config/use-site-config';
@@ -10,18 +9,11 @@ import HomeSeriesSection from '../components/HomeSeriesSection.vue';
 import HomeCapabilities from '../components/HomeCapabilities.vue';
 
 const store = useVocabularyStore();
-const uiStore = useUiStore();
 const router = useRouter();
-const { getStyle } = useDsStyle();
+const { getStyle, badgeStyle, textStyle } = useDsStyle();
 const { config: siteConfig, localizedTitle, localizedSubtitle, localizedDescription, localizedDatasetField } = useSiteConfig();
 const { t } = useI18n();
 
-function tagBadgeStyle(dsId: string) {
-  const s = getStyle(dsId);
-  return uiStore.isDark
-    ? { backgroundColor: s.darkAlpha(0.25), color: s.light }
-    : { backgroundColor: s.light, color: '#ffffff' };
-}
 const exploring = ref(false);
 const askQuery = ref('');
 
@@ -166,7 +158,7 @@ function goToGraph() { router.push({ name: 'graph' }); }
           {{ localizedDatasetField(filteredDatasets[0].id, 'description', filteredDatasets[0].manifest.description) }}
         </p>
         <div class="flex items-center gap-3 pl-6 mb-4">
-          <span :style="{ color: getStyle(filteredDatasets[0].id).color }" class="text-sm font-semibold tabular-nums">{{ filteredDatasets[0].manifest.conceptCount.toLocaleString() }}</span>
+          <span :style="textStyle(filteredDatasets[0].id)" class="text-sm font-semibold tabular-nums">{{ filteredDatasets[0].manifest.conceptCount.toLocaleString() }}</span>
           <span class="text-xs text-ink-300">{{ t('home.concepts').toLowerCase() }}</span>
           <span class="text-ink-200 text-xs">&middot;</span>
           <span class="text-sm text-ink-500 tabular-nums">{{ filteredDatasets[0].manifest.languages.length }}</span>
@@ -210,7 +202,7 @@ function goToGraph() { router.push({ name: 'graph' }); }
           </p>
 
           <div class="flex items-center gap-3 pl-[22px] mb-3">
-            <span :style="{ color: getStyle(ds.id).color }" class="text-sm font-semibold tabular-nums">{{ ds.manifest.conceptCount.toLocaleString() }}</span>
+            <span :style="textStyle(ds.id)" class="text-sm font-semibold tabular-nums">{{ ds.manifest.conceptCount.toLocaleString() }}</span>
             <span class="text-xs text-ink-300">{{ t('home.concepts').toLowerCase() }}</span>
             <span class="text-ink-200 text-xs">&middot;</span>
             <span class="text-sm text-ink-500 tabular-nums">{{ ds.manifest.languages.length }}</span>
@@ -218,7 +210,7 @@ function goToGraph() { router.push({ name: 'graph' }); }
           </div>
 
           <div class="flex flex-wrap gap-1.5 pl-[22px] mb-3">
-            <span v-for="tag in (ds.manifest.tags ?? []).slice(0, 3)" :key="tag" class="badge text-[10px]" :style="tagBadgeStyle(ds.id)">
+            <span v-for="tag in (ds.manifest.tags ?? []).slice(0, 3)" :key="tag" class="badge text-[10px]" :style="badgeStyle(ds.id)">
               {{ tag }}
             </span>
           </div>
