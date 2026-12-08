@@ -694,7 +694,7 @@ function drawEdges(cx: number, cy: number) {
     label.setAttribute('text-anchor', 'middle');
     label.setAttribute('fill', edgeColor);
     label.setAttribute('font-size', '8.5');
-    label.setAttribute('font-family', 'JetBrains Mono, monospace');
+    label.style.fontFamily = 'var(--font-mono)';
     label.setAttribute('font-weight', '600');
     label.textContent = labelText;
     svg.appendChild(label);
@@ -1497,9 +1497,9 @@ defineExpose({ navigate });
   border-color: var(--hover-glow);
 }
 :deep(.sp-node.d-1) { /* left border set inline per dataset color */ }
-:deep(.sp-ref) { font-family: 'JetBrains Mono', monospace; font-size: 9px; color: var(--ink-mute); margin-bottom: 4px; text-transform: uppercase; font-weight: 500; letter-spacing: 0.02em; }
+:deep(.sp-ref) { font-family: var(--font-mono); font-size: 9px; color: var(--ink-mute); margin-bottom: 4px; text-transform: uppercase; font-weight: 500; letter-spacing: 0.02em; }
 :deep(.sp-term) { font-family: 'Fraunces', Georgia, serif; font-size: 14px; line-height: 1.2; color: var(--ink); margin-bottom: 6px; font-weight: 500; }
-:deep(.sp-meta) { display: flex; gap: 5px; align-items: center; font-size: 9px; font-family: 'JetBrains Mono', monospace; color: var(--ink-mute); text-transform: uppercase; }
+:deep(.sp-meta) { display: flex; gap: 5px; align-items: center; font-size: 9px; font-family: var(--font-mono); color: var(--ink-mute); text-transform: uppercase; }
 :deep(.sp-badge) {
   padding: 2px 6px; border-radius: 2px; letter-spacing: 0.06em;
   /* Dataset color is passed via --ds-color inline. Mix it for readable
@@ -1525,7 +1525,7 @@ defineExpose({ navigate });
 :deep(.sp-focus-badge) {
   position: absolute; top: -10px; right: 12px; font-size: 9px; color: white;
   background: var(--blue); padding: 3px 8px; font-weight: 700; letter-spacing: 0.18em;
-  border-radius: 2px; font-family: 'DM Sans', sans-serif;
+  border-radius: 2px; font-family: var(--font-body);
 }
 
 /* ── Degree selector (inline in panel) ───────────────────── */
@@ -1535,7 +1535,7 @@ defineExpose({ navigate });
 }
 .sp-degree-btn {
   border: none; background: transparent; cursor: pointer;
-  padding: 3px 9px; font-size: 11px; font-family: 'JetBrains Mono', monospace;
+  padding: 3px 9px; font-size: 11px; font-family: var(--font-mono);
   color: var(--ink-mute); border-radius: 3px; transition: all 0.15s;
   font-weight: 600;
 }
@@ -1552,7 +1552,7 @@ defineExpose({ navigate });
 }
 .sp-lang-btn {
   border: none; background: transparent; cursor: pointer;
-  padding: 3px 8px; font-size: 10px; font-family: 'JetBrains Mono', monospace;
+  padding: 3px 8px; font-size: 10px; font-family: var(--font-mono);
   color: var(--ink-mute); border-radius: 3px; transition: all 0.15s;
   font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
 }
@@ -1580,11 +1580,11 @@ defineExpose({ navigate });
 }
 .sp-panel.collapsed .sp-panel-head { border-bottom: none; }
 .sp-panel-title {
-  font-family: 'DM Serif Display', serif; font-size: 13px; color: var(--ink);
+  font-family: var(--font-heading); font-size: 13px; color: var(--ink);
   flex: 1;
 }
 .sp-panel-count {
-  font-family: 'JetBrains Mono', monospace; font-size: 10px;
+  font-family: var(--font-mono); font-size: 10px;
   background: var(--rule); color: var(--ink-mute);
   padding: 2px 7px; border-radius: 10px; font-weight: 600;
 }
@@ -1592,7 +1592,7 @@ defineExpose({ navigate });
 .sp-panel-body { padding: 8px 12px 12px; }
 .sp-section { margin-top: 6px; }
 .sp-section-label {
-  font-family: 'JetBrains Mono', monospace; font-size: 9px;
+  font-family: var(--font-mono); font-size: 9px;
   color: var(--ink-mute); text-transform: uppercase; letter-spacing: 0.08em;
   margin-bottom: 6px; font-weight: 600;
 }
@@ -1616,12 +1616,12 @@ defineExpose({ navigate });
   box-shadow: 0 1px 3px rgba(0,0,0,0.2); cursor: grab;
 }
 .sp-slider-val {
-  float: right; font-family: 'JetBrains Mono', monospace; font-size: 10px;
+  float: right; font-family: var(--font-mono); font-size: 10px;
   color: var(--blue); font-weight: 600;
 }
 .sp-slider-labels {
   display: flex; justify-content: space-between;
-  font-family: 'JetBrains Mono', monospace; font-size: 8px;
+  font-family: var(--font-mono); font-size: 8px;
   color: var(--ink-mute); text-transform: uppercase; letter-spacing: 0.06em;
   margin-bottom: 6px;
 }
@@ -1642,7 +1642,7 @@ defineExpose({ navigate });
   display: inline-flex; align-items: center; gap: 5px;
   padding: 3px 8px 3px 6px; border-radius: 3px; cursor: pointer;
   border: 1px solid var(--rule); background: transparent;
-  font-family: 'JetBrains Mono', monospace; font-size: 10px;
+  font-family: var(--font-mono); font-size: 10px;
   color: var(--ink); font-weight: 500;
   transition: all 0.15s;
 }
@@ -1706,7 +1706,7 @@ defineExpose({ navigate });
   /* vertical stem from top of swatch to spine */
   left: 4px; width: 1.5px; top: 0; height: 4px;
 }
-.sp-count { margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 10px; }
+.sp-count { margin-left: auto; font-family: var(--font-mono); font-size: 10px; }
 
 .sp-preview {
   position: absolute; bottom: 24px; right: 24px; z-index: 40;
@@ -1714,8 +1714,8 @@ defineExpose({ navigate });
   padding: 12px 16px; width: 280px; pointer-events: none;
   box-shadow: 0 12px 32px rgba(0,0,0,0.1);
 }
-.sp-pv-ref { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--ink-mute); text-transform: uppercase; }
-.sp-pv-term { font-family: 'DM Serif Display', serif; font-size: 18px; color: var(--ink); margin-top: 4px; }
+.sp-pv-ref { font-family: var(--font-mono); font-size: 10px; color: var(--ink-mute); text-transform: uppercase; }
+.sp-pv-term { font-family: var(--font-heading); font-size: 18px; color: var(--ink); margin-top: 4px; }
 .sp-pv-def {
   font-family: 'Source Sans 3', system-ui, sans-serif; font-size: 12px;
   line-height: 1.45; color: var(--ink-mute); margin-top: 8px;
