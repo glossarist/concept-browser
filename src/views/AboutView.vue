@@ -10,7 +10,7 @@ const props = defineProps<{ registerId?: string }>();
 
 const store = useVocabularyStore();
 const { t } = useI18n();
-const { getColor } = useDsStyle();
+const { badgeStyle } = useDsStyle();
 const { loading, localError, ensureLoaded, resolvedId } = useDatasetLoader(() => props.registerId);
 
 const manifest = computed(() => store.manifests.get(resolvedId.value));
@@ -110,10 +110,7 @@ const manifest = computed(() => store.manifests.get(resolvedId.value));
             v-for="tag in manifest.tags"
             :key="tag"
             class="badge"
-            :style="{
-              backgroundColor: getColor(resolvedId) + '15',
-              color: getColor(resolvedId),
-            }"
+            :style="badgeStyle(resolvedId, true)"
           >
             {{ tag }}
           </span>
