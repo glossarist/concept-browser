@@ -1,0 +1,30 @@
+---
+import AppLayout from '../../layouts/Default.astro';
+import { getSiteConfig } from '../../lib/site-config';
+import { loadDatedNewsPosts, type DatedNewsPost } from '../../lib/news';
+
+export const prerender = true;
+
+export async function getStaticPaths() {
+  const posts = await loadDatedNewsPosts();
+  return posts.map((post) => ({
+    params: { post: post.postId },
+    props: { post },
+  }));
+}
+
+const { post } = Astro.props as { post: DatedNewsPost };
+const siteConfig = await getSiteConfig();
+const siteTitle = siteConfig?.title || 'Concept Browser';
+---
+
+<AppLayout
+  title={`${post.title} — ${siteTitle}`}
+  description={post.excerpt}
+  newsPost={{
+    title: post.title,
+    date: post.date,
+    formattedDate: post.formattedDate,
+    bodyHtml: post.bodyHtml,
+  }}
+/>

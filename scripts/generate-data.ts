@@ -1560,6 +1560,8 @@ if (config.branding?.logo?.localDark) {
 // === Page processors ===
 
 function processNewsPage(config, page) {
+  if (!config.features?.news) return;
+
   const newsDir = page.source
     ? path.resolve(process.cwd(), page.source)
     : config.newsDir
@@ -1797,7 +1799,9 @@ const pageProcessors = {
 
 function synthesizePages(config) {
   const pages = [];
-  if (config.newsDir) pages.push({ type: 'news', route: 'news', title: 'News', icon: 'newspaper' });
+  if (config.features?.news && config.newsDir) {
+    pages.push({ type: 'news', route: 'news', title: 'News', icon: 'newspaper' });
+  }
   return pages;
 }
 

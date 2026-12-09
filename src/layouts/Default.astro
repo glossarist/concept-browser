@@ -13,9 +13,15 @@ interface Props {
   description?: string;
   conceptTerm?: string;
   conceptDefinition?: string;
+  newsPost?: {
+    title: string;
+    date: string;
+    formattedDate: string;
+    bodyHtml: string;
+  };
 }
 
-const { title, description = '', conceptTerm, conceptDefinition } = Astro.props;
+const { title, description = '', conceptTerm, conceptDefinition, newsPost } = Astro.props;
 const siteConfig = await getSiteConfig();
 
 // Derive Google Fonts URL from siteConfig branding (build-time SSG).
@@ -157,6 +163,20 @@ const faviconLinks = buildFaviconLinks({
           <h1>{conceptTerm}</h1>
           {conceptDefinition && <p>{conceptDefinition}</p>}
         </div>
+      </noscript>
+    )}
+
+    {newsPost && (
+      <noscript>
+        <article class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <header class="mb-6">
+            {newsPost.date && (
+              <time datetime={newsPost.date} class="text-xs text-ink-400">{newsPost.formattedDate}</time>
+            )}
+            <h1 class="font-serif text-3xl text-ink-800 mt-1">{newsPost.title}</h1>
+          </header>
+          <div class="prose-news" set:html={newsPost.bodyHtml} />
+        </article>
       </noscript>
     )}
   </body>

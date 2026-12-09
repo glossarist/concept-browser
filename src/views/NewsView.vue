@@ -1,17 +1,14 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import { useSiteConfig } from '../config/use-site-config';
-import { renderAsciiDocLite } from '../utils/asciidoc-lite';
+import {
+  formatNewsDate,
+  newsPostUrl,
+  renderNewsBody,
+  stripFrontmatter,
+  type NewsPost,
+} from '../utils/news';
 import { useI18n } from '../i18n';
-
-interface NewsPost {
-  slug: string;
-  title: string;
-  date: string;
-  categories: string[];
-  file: string;
-  excerpt: string;
-}
 
 const { config } = useSiteConfig();
 const { t } = useI18n();
@@ -46,36 +43,10 @@ async function openPost(post: NewsPost) {
     if (resp.ok) {
       const text = await resp.text();
       const body = stripFrontmatter(text);
-      activeHtml.value = renderAsciiDocLite(body);
+      activeHtml.value = renderNewsBody(body, post.file);
     }
   } catch { /* ignore */ }
   activeLoading.value = false;
-}
-
-function stripFrontmatter(text: string): string {
-  const lines = text.split('\n');
-  if (lines[0] !== '---') return text;
-  let end = -1;
-  for (let i = 1; i < lines.length; i++) {
-    if (lines[i] === '---') { end = i; break; }
-  }
-  if (end < 0) return text;
-  return lines.slice(end + 1).join('\n').trim();
-}
-
-function formatDate(dateStr: string) {
-  if (!dateStr) return '';
-  try {
-    // Handle Jekyll-style dates: "2024-06-19 00:00:00 +0800"
-    const normalized = dateStr
-      .replace(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})\s+([+-]\d{2})(\d{2})$/, '$1T$2$3:$4')
-      .replace(/^(\d{4}-\d{2}-\d{2})\s+([+-]\d{2})(\d{2})$/, '$1T00:00:00$2:$3');
-    return new Date(normalized).toLocaleDateString('en-US', {
-      year: 'numeric', month: 'long', day: 'numeric',
-    });
-  } catch {
-    return dateStr;
-  }
 }
 </script>
 
@@ -116,31 +87,45 @@ function formatDate(dateStr: string) {
     <template v-else>
       <div class="space-y-4">
         <article v-for="post in posts" :key="post.slug">
-          <button
-            @click="openPost(post)"
-            class="w-full text-left card p-6 hover:bg-surface-alt/50 transition-colors"
+          <div
+            class="card p-6 hover:bg-surface-alt/50 transition-colors"
             :class="activeSlug === post.slug ? 'ring-1 ring-ink-200' : ''"
           >
-            <div class="flex items-center gap-3 text-xs text-ink-400 mb-2">
-              <time :datetime="post.date">{{ formatDate(post.date) }}</time>
-              <span v-if="post.categories.length" class="flex gap-1">
-                <span
-                  v-for="cat in post.categories"
-                  :key="cat"
-                  class="bg-ink-50 text-ink-500 px-1.5 py-0.5 rounded"
-                >{{ cat }}</span>
-              </span>
+            <button
+              type="button"
+              @click="openPost(post)"
+              class="w-full text-left"
+            >
+              <div class="flex items-center gap-3 text-xs text-ink-400 mb-2">
+                <time :datetime="post.date">{{ formatNewsDate(post.date) }}</time>
+                <span v-if="post.categories.length" class="flex gap-1">
+                  <span
+                    v-for="cat in post.categories"
+                    :key="cat"
+                    class="bg-ink-50 text-ink-500 px-1.5 py-0.5 rounded"
+                  >{{ cat }}</span>
+                </span>
+              </div>
+              <div class="flex items-start justify-between gap-3">
+                <h2 class="font-serif text-xl text-ink-800">{{ post.title }}</h2>
+                <svg
+                  class="w-5 h-5 text-ink-300 flex-shrink-0 mt-1 transition-transform"
+                  :class="activeSlug === post.slug ? 'rotate-180' : ''"
+                  fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                ><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 9l-7 7-7-7"/></svg>
+              </div>
+              <p v-if="activeSlug !== post.slug && post.excerpt" class="text-ink-500 text-sm mt-2 leading-relaxed">{{ post.excerpt }}</p>
+            </button>
+
+            <div v-if="newsPostUrl(post)" class="mt-3">
+              <router-link
+                :to="newsPostUrl(post)!"
+                class="text-xs font-medium text-ink-500 hover:text-ink-800 transition-colors"
+              >
+                Read post &rarr;
+              </router-link>
             </div>
-            <div class="flex items-start justify-between gap-3">
-              <h2 class="font-serif text-xl text-ink-800">{{ post.title }}</h2>
-              <svg
-                class="w-5 h-5 text-ink-300 flex-shrink-0 mt-1 transition-transform"
-                :class="activeSlug === post.slug ? 'rotate-180' : ''"
-                fill="none" stroke="currentColor" viewBox="0 0 24 24"
-              ><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 9l-7 7-7-7"/></svg>
-            </div>
-            <p v-if="activeSlug !== post.slug && post.excerpt" class="text-ink-500 text-sm mt-2 leading-relaxed">{{ post.excerpt }}</p>
-          </button>
+          </div>
 
           <div v-if="activeSlug === post.slug" class="card rounded-t-none -mt-1 p-6 pt-3 border-t border-ink-100/40">
             <div v-if="activeLoading" class="animate-pulse space-y-2">

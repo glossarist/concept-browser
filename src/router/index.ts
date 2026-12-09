@@ -145,6 +145,12 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('../views/NewsView.vue'),
   },
   {
+    path: '/news/:postId',
+    name: 'news-post',
+    component: () => import('../views/NewsPostView.vue'),
+    props: true,
+  },
+  {
     path: '/contributors',
     name: 'contributors',
     component: () => import('../views/ContributorsView.vue'),

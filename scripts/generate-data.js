@@ -2365,6 +2365,7 @@ if (config.branding?.logo?.localDark) {
   await processLogo({ localPath: config.branding.logo.localDark }, `${config.id}-logo-dark.svg`);
 }
 function processNewsPage(config2, page) {
+  if (!config2.features?.news) return;
   const newsDir = page.source ? path3.resolve(process.cwd(), page.source) : config2.newsDir ? path3.resolve(process.cwd(), config2.newsDir) : null;
   if (!newsDir || !fs2.existsSync(newsDir)) {
     if (newsDir) console.warn(`News directory not found: ${newsDir}`);
@@ -2606,7 +2607,9 @@ var pageProcessors = {
 };
 function synthesizePages(config2) {
   const pages = [];
-  if (config2.newsDir) pages.push({ type: "news", route: "news", title: "News", icon: "newspaper" });
+  if (config2.features?.news && config2.newsDir) {
+    pages.push({ type: "news", route: "news", title: "News", icon: "newspaper" });
+  }
   return pages;
 }
 function processPages(config2) {
