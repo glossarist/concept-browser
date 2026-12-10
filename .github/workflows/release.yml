@@ -17,7 +17,9 @@ permissions:
 
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    # 24.04: the Playwright --with-deps font packages (fonts-unifont,
+    # fonts-freefont-ttf) are not in the ubuntu-latest (26.04) apt pool.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
         with:
