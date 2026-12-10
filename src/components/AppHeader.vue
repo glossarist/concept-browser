@@ -64,7 +64,11 @@ onBeforeUnmount(() => document.removeEventListener('click', closeLangOnOutside))
 
 <template>
   <header class="bg-surface-raised border-b border-ink-100/80 z-30 relative">
-    <div class="px-4 lg:px-5 h-14 flex items-center gap-3">
+    <div class="px-4 lg:px-5 h-14 flex items-center gap-2 sm:gap-3">
+      <!-- Narrow viewports keep the fixed-width children (hamburger, logo,
+           tools, language, theme) plus the search form's floor inside the
+           row: Linux font metrics render the text buttons ~4px wider than
+           macOS, which overflowed the row by exactly that much at 390px. -->
       <!-- Mobile hamburger -->
       <button
         @click="ui.toggleSidebar()"
