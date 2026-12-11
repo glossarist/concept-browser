@@ -53,20 +53,20 @@ describe('buildFontVariables — shape contract', () => {
   });
 });
 
-describe('buildFontVariables — defaults preserve Glossarist visual identity', () => {
-  it('falls back to DM Serif Display + DM Sans + JetBrains Mono when no branding', () => {
+describe('buildFontVariables — defaults carry the OIML SMART house stack', () => {
+  it('falls back to Fraunces + IBM Plex Sans + IBM Plex Mono when no branding', () => {
     const vars = buildFontVariables(null);
-    expect(vars['--font-title']).toContain('DM Serif Display');
-    expect(vars['--font-heading']).toContain('DM Serif Display');
-    expect(vars['--font-body']).toContain('DM Sans');
-    expect(vars['--font-mono']).toContain('JetBrains Mono');
+    expect(vars['--font-title']).toContain('Fraunces');
+    expect(vars['--font-heading']).toContain('Fraunces');
+    expect(vars['--font-body']).toContain('IBM Plex Sans');
+    expect(vars['--font-mono']).toContain('IBM Plex Mono');
   });
 
   it('keeps working when individual slots are missing', () => {
     const vars = buildFontVariables({ title: { family: 'Raleway' } });
     expect(vars['--font-title']).toContain('Raleway');
-    expect(vars['--font-heading']).toContain('DM Serif Display');
-    expect(vars['--font-body']).toContain('DM Sans');
+    expect(vars['--font-heading']).toContain('Fraunces');
+    expect(vars['--font-body']).toContain('IBM Plex Sans');
   });
 });
 
@@ -83,7 +83,7 @@ describe('buildFontVariables — brand overrides', () => {
     expect(vars['--font-title']).toBe("'Raleway', system-ui, sans-serif");
     expect(vars['--font-heading']).toBe("'Raleway', system-ui, sans-serif");
     expect(vars['--font-body']).toBe("'Raleway', system-ui, sans-serif");
-    expect(vars['--font-mono']).toBe("'Fira Code', ui-monospace, \"JetBrains Mono\", Menlo, Monaco, monospace");
+    expect(vars['--font-mono']).toBe("'Fira Code', ui-monospace, Menlo, Monaco, monospace");
   });
 
   it('honors `header` legacy alias as input for the heading slot', () => {

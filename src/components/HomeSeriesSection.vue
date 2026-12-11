@@ -77,20 +77,21 @@ function openDataset(registerId: string) {
 </template>
 
 <style scoped>
-/* Light theme (default) — warm parchment */
+/* Light theme (default) — the site-shell paper ramp and the brand's
+   amber-warm accent (tokens.css --accent-3). */
 .series-section {
   --hs-bg: transparent;
-  --hs-ink: #0F1A30;
-  --hs-ink-soft: #2D3A52;
-  --hs-ink-mute: #5A6577;
-  --hs-rule: rgba(184, 147, 90, 0.25);
-  --hs-card-bg: linear-gradient(180deg, rgba(255, 252, 240, 0.96) 0%, rgba(248, 240, 220, 0.92) 100%);
+  --hs-ink: #0a1628;
+  --hs-ink-soft: #3a4a63;
+  --hs-ink-mute: #5c6880;
+  --hs-rule: #ddd2bd;
+  --hs-card-bg: linear-gradient(180deg, rgba(250, 246, 238, 0.96) 0%, rgba(245, 237, 224, 0.92) 100%);
   --hs-timeline-bg: rgba(255, 255, 255, 0.6);
-  --hs-timeline-border: rgba(184, 147, 90, 0.20);
-  --hs-timeline-hover: rgba(255, 252, 240, 1);
-  --hs-gold: #B8935A;
-  --hs-gold-deep: #8C6A3A;
-  --hs-gold-tint: rgba(184, 147, 90, 0.12);
+  --hs-timeline-border: rgba(0, 73, 150, 0.22);
+  --hs-timeline-hover: rgba(250, 246, 238, 1);
+  --hs-gold: #d97706;
+  --hs-gold-deep: #92400e;
+  --hs-gold-tint: rgba(217, 119, 6, 0.12);
 
   max-width: 80rem;
   margin: 3rem auto 4rem;
@@ -98,21 +99,21 @@ function openDataset(registerId: string) {
   color: var(--hs-ink);
 }
 
-/* Dark theme */
+/* Dark theme — the site-shell navy ramp with the dark amber accent. */
 .series-section.theme-dark,
 :global(.dark) .series-section {
   --hs-bg: transparent;
-  --hs-ink: #f0f0f4;
-  --hs-ink-soft: #dddde6;
-  --hs-ink-mute: #8d8faa;
-  --hs-rule: rgba(184, 147, 90, 0.30);
-  --hs-card-bg: linear-gradient(180deg, rgba(36, 38, 60, 0.96) 0%, rgba(28, 30, 50, 0.92) 100%);
-  --hs-timeline-bg: rgba(28, 30, 50, 0.6);
-  --hs-timeline-border: rgba(184, 147, 90, 0.25);
-  --hs-timeline-hover: rgba(36, 38, 60, 1);
-  --hs-gold: #D4AF6E;
-  --hs-gold-deep: #B8935A;
-  --hs-gold-tint: rgba(212, 175, 110, 0.15);
+  --hs-ink: #f5efe4;
+  --hs-ink-soft: #c2cad8;
+  --hs-ink-mute: #9aa3b8;
+  --hs-rule: #1f3357;
+  --hs-card-bg: linear-gradient(180deg, rgba(24, 41, 74, 0.96) 0%, rgba(19, 35, 61, 0.92) 100%);
+  --hs-timeline-bg: rgba(19, 35, 61, 0.6);
+  --hs-timeline-border: rgba(97, 180, 255, 0.24);
+  --hs-timeline-hover: rgba(24, 41, 74, 1);
+  --hs-gold: #fbbf24;
+  --hs-gold-deep: #fbbf24;
+  --hs-gold-tint: rgba(251, 191, 36, 0.15);
 }
 
 .series-section-head {

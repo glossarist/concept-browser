@@ -96,10 +96,10 @@ const legendTypes = computed(() => {
 // colors come from the site's per-relation-type SSOT pairs.
 const LABEL_LIGHT = '#484a6e'; // ink-500
 const LABEL_DARK = '#b8b9cc'; // ink-200
-const EDGE_FALLBACK_LIGHT = '#8d8faa'; // ink-300
-const EDGE_FALLBACK_DARK = '#636588'; // ink-400
-const SURFACE_LIGHT = '#faf9f6';
-const SURFACE_DARK = '#0f1020'; // ink-900
+const EDGE_FALLBACK_LIGHT = '#5c6880'; // ink-300
+const EDGE_FALLBACK_DARK = '#516176'; // ink-400
+const SURFACE_LIGHT = '#faf6ee';
+const SURFACE_DARK = '#0a1628'; // ink-900
 
 function labelColor(): string {
   return uiStore.isDark ? LABEL_DARK : LABEL_LIGHT;
@@ -225,7 +225,7 @@ function render() {
     .attr('text-anchor', 'middle')
     .attr('font-size', '10px')
     .attr('font-weight', d => (d.id === focusNodeId.value ? 700 : 500))
-    .attr('font-family', '"DM Sans", system-ui, sans-serif')
+    .attr('font-family', '"IBM Plex Sans", system-ui, sans-serif')
     .attr('fill', () => labelColor())
     .attr('pointer-events', 'none')
     .text(d => (d.designation || d.conceptId).slice(0, 28));

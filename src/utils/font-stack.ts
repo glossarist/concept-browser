@@ -34,7 +34,7 @@ export interface FontConfigLike {
 const FALLBACKS: Readonly<Record<FontCategory, string>> = {
   serif: 'Georgia, serif',
   'sans-serif': 'system-ui, sans-serif',
-  monospace: 'ui-monospace, "JetBrains Mono", Menlo, Monaco, monospace',
+  monospace: 'ui-monospace, Menlo, Monaco, monospace',
 };
 
 /**
@@ -56,13 +56,16 @@ export function fontStack(
 }
 
 /** Default font stacks (used when the consumer declares nothing).
- *  Preserves the Glossarist visual identity. NOT a dictate — every
- *  slot can be overridden to any category via branding.fonts.*. */
+ *  The OIML SMART house stack (site-shell tokens.css: Fraunces display,
+ *  IBM Plex Sans body, IBM Plex Mono code); the faces are expected to be
+ *  self-hosted by the deployment, and the stacks degrade to system
+ *  fallbacks when they are absent. NOT a dictate — every slot can be
+ *  overridden to any category via branding.fonts.*. */
 export const DEFAULT_FONTS = {
-  title: `'DM Serif Display', ${FALLBACKS.serif}`,
-  heading: `'DM Serif Display', ${FALLBACKS.serif}`,
-  body: `'DM Sans', ${FALLBACKS['sans-serif']}`,
-  mono: `'JetBrains Mono', ${FALLBACKS.monospace}`,
+  title: `'Fraunces', ${FALLBACKS.serif}`,
+  heading: `'Fraunces', ${FALLBACKS.serif}`,
+  body: `'IBM Plex Sans', ${FALLBACKS['sans-serif']}`,
+  mono: `'IBM Plex Mono', ${FALLBACKS.monospace}`,
 } as const;
 
 /** Slot → default category, used when the consumer omits `category`.

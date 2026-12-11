@@ -58,7 +58,7 @@ const uiStore = useUiStore();
 const { t } = useI18n();
 
 const STUB_COLOR = '#b8b9cc'; // ink-200
-const HIGHLIGHT_COLOR = '#1a1b2e'; // ink-800
+const HIGHLIGHT_COLOR = '#0a1628'; // ink-800
 
 function registerColor(register: string): string {
   return getColor(register);
@@ -250,7 +250,7 @@ function buildSimulation(width: number, height: number) {
     .attr('text-anchor', 'middle')
     .attr('dy', 4)
     .attr('font-size', '7px')
-    .attr('font-family', '"DM Sans", system-ui, sans-serif')
+    .attr('font-family', '"IBM Plex Sans", system-ui, sans-serif')
     .attr('font-weight', '600')
     .attr('fill', '#6d28d9')
     .attr('pointer-events', 'none')
@@ -260,16 +260,16 @@ function buildSimulation(width: number, height: number) {
   conceptNodes.append('circle')
     .attr('r', d => d.loaded ? 5 : 3)
     .attr('fill', d => d.loaded ? registerColor(d.register) : STUB_COLOR)
-    .attr('stroke', '#faf9f6')
+    .attr('stroke', '#faf6ee')
     .attr('stroke-width', 1.5);
 
   conceptNodes.append('text')
     .attr('dy', -9)
     .attr('text-anchor', 'middle')
     .attr('font-size', '8px')
-    .attr('font-family', '"DM Sans", system-ui, sans-serif')
+    .attr('font-family', '"IBM Plex Sans", system-ui, sans-serif')
     .attr('font-weight', '500')
-    .attr('fill', '#636588') // ink-400
+    .attr('fill', '#516176') // ink-400
     .attr('pointer-events', 'none')
     .text(d => {
       if (labelMode.value === 'identifier') return d.conceptId.slice(0, 18);
@@ -278,7 +278,7 @@ function buildSimulation(width: number, height: number) {
     })
     .attr('fill', d => {
       if (labelMode.value === 'designation' && !d.hasDesignation) return '#c4c5d6'; // dim for fallback
-      return '#636588';
+      return '#516176';
     });
 
   conceptNodes.append('text')
@@ -286,7 +286,7 @@ function buildSimulation(width: number, height: number) {
     .attr('y', 7)
     .attr('text-anchor', 'middle')
     .attr('font-size', '6px')
-    .attr('font-family', '"DM Sans", system-ui, sans-serif')
+    .attr('font-family', '"IBM Plex Sans", system-ui, sans-serif')
     .attr('fill', '#a0a1b5')
     .attr('pointer-events', 'none')
     .text(d => {
@@ -475,7 +475,7 @@ function selectedNodeColor(): string {
   <div ref="containerRef" class="w-full h-full relative bg-surface">
     <!-- Control panel -->
     <div class="absolute top-4 left-4 z-10">
-      <div class="bg-surface-raised/95 backdrop-blur rounded-xl border border-ink-100/60 overflow-hidden" style="box-shadow: 0 4px 12px rgba(26, 27, 46, 0.08);">
+      <div class="bg-surface-raised/95 backdrop-blur rounded-xl border border-ink-100/60 overflow-hidden" style="box-shadow: 0 4px 12px rgba(10, 22, 40, 0.08);">
         <button
           @click="panelOpen = !panelOpen"
           :aria-label="panelOpen ? t('graph.collapseControls') : t('graph.expandControls')"
@@ -567,7 +567,7 @@ function selectedNodeColor(): string {
     </div>
 
     <!-- Legend -->
-    <div v-if="nodeCount > 0" class="absolute top-4 right-4 z-10 bg-surface-raised/90 backdrop-blur rounded-lg px-3 py-2.5 border border-ink-100/60 text-xs" style="box-shadow: 0 2px 6px rgba(26, 27, 46, 0.04);">
+    <div v-if="nodeCount > 0" class="absolute top-4 right-4 z-10 bg-surface-raised/90 backdrop-blur rounded-lg px-3 py-2.5 border border-ink-100/60 text-xs" style="box-shadow: 0 2px 6px rgba(10, 22, 40, 0.04);">
       <div v-if="registers.length > 1">
         <div class="font-semibold text-ink-400 text-[10px] uppercase tracking-wide mb-2">{{ t('graph.datasets') }}</div>
         <div v-for="reg in registers" :key="reg.id" class="flex items-center gap-2 mb-1.5 last:mb-0">
@@ -595,7 +595,7 @@ function selectedNodeColor(): string {
       v-if="selectedNode"
       @keydown.escape="selectedNode = null"
       class="absolute bottom-6 left-6 right-6 max-w-xs bg-surface-raised rounded-xl border border-ink-100/60 p-5 z-20"
-      style="box-shadow: 0 8px 24px rgba(26, 27, 46, 0.12);"
+      style="box-shadow: 0 8px 24px rgba(10, 22, 40, 0.12);"
     >
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
