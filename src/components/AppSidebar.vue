@@ -26,6 +26,12 @@ const { getColor } = useDsStyle();
 const { globalPages, datasetPages, config: siteConfig, localizedTitle, localizedDatasetField, datasetGroups } = useSiteConfig();
 const { t } = useI18n();
 
+/** The group-kind accent for the glyph marker, in the active theme's variant. */
+function kindGlyphColor(kind: DatasetGroupKind): string {
+  const mode = ui.isDark ? 'dark' : 'light';
+  return `var(--group-kind-${kind}-${mode}, var(--group-kind-default-${mode}, #6B6E7D))`;
+}
+
 const currentDataset = computed(() => route.params.registerId as string ?? '');
 
 const isOntologyRoute = computed(() =>
@@ -280,7 +286,7 @@ const activeSectionId = computed(() => {
             :title="groupTypeMeta(group).description"
           >
             <span class="w-3 text-[10px] mt-0.5 flex-shrink-0 text-ink-300 dark:text-ink-400">{{ isGroupExpanded(group.id) ? '▾' : '▸' }}</span>
-            <span class="flex-shrink-0 text-sm" :style="{ color: `var(--group-kind-${group.kind}-light, var(--group-kind-default-light, #6B6E7D))` }">{{ groupTypeMeta(group).glyph }}</span>
+            <span class="flex-shrink-0 text-sm" :style="{ color: kindGlyphColor(group.kind) }">{{ groupTypeMeta(group).glyph }}</span>
             <span class="flex-1 text-left leading-snug text-ink-700 dark:text-ink-200 font-serif">{{ group.label }}</span>
             <span class="text-[9px] uppercase tracking-wide text-ink-300 dark:text-ink-500 font-sans">{{ groupTypeMeta(group).label }}</span>
           </button>

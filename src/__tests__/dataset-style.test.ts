@@ -54,7 +54,7 @@ describe('dataset color contrast', () => {
   };
   const AA = 4.5;
   const LIGHT = '#ffffff';
-  const DARK = '#1e1f34';
+  const DARK = '#18294a';
 
   it('measures luminance and contrast the WCAG way', () => {
     expect(relativeLuminance('#000000')).toBe(0);
@@ -71,7 +71,7 @@ describe('dataset color contrast', () => {
 
   it('picks chip text that clears AA on the light variant, solid or not', () => {
     expect(makeDsStyle({ light: '#004996', dark: '#3B82F6' }).onLight).toBe('#ffffff');
-    expect(makeDsStyle({ light: '#D1D5DB', dark: '#E5E7EB' }).onLight).toBe('#1a1b2e');
+    expect(makeDsStyle({ light: '#D1D5DB', dark: '#E5E7EB' }).onLight).toBe('#0a1628');
   });
 
   it.each(Object.entries(EDITIONS))('%s: chip text clears AA in both themes, solid and tinted', (_id, [light, dark]) => {
@@ -115,7 +115,7 @@ describe('dataset color contrast with a single-hex spec', () => {
     expect(style.onDark).toBe('#ffffff');
     // darkAlpha used to feed the rgba() dark variant back through a hex parser.
     expect(style.darkAlpha(0.25)).toBe('rgba(37, 99, 235, 0.25)');
-    expect(contrastRatio(chipColors(style, true).color, compositeOver(chipColors(style, true).backgroundColor, '#1e1f34'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(chipColors(style, true).color, compositeOver(chipColors(style, true).backgroundColor, '#18294a'))).toBeGreaterThanOrEqual(4.5);
     // #2563eb composited on the dark surface measures about 2.1:1: not text.
     expect(textColors(style, true)).toEqual({});
     expect(textColors(style, false)).toEqual({ color: '#2563eb' });
