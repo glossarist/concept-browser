@@ -125,7 +125,7 @@ function openDataset(registerId: string) {
   border-bottom: 1px solid var(--hs-rule);
 }
 .series-section-ornament {
-  color: var(--hs-gold);
+  color: var(--hs-gold-deep);
   font-size: 22px;
   transform: rotate(45deg);
   display: inline-block;
@@ -267,7 +267,7 @@ function openDataset(registerId: string) {
   width: 14px;
   height: 14px;
   background: var(--hs-gold);
-  color: white;
+  color: #0a1628;
   border-radius: 50%;
   font-size: 7px;
   display: flex;

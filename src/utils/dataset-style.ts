@@ -34,11 +34,11 @@ export interface DsStyle {
 // luminance, and a variant is used as text only when it clears WCAG AA on
 // the theme surface (1.4.3: 4.5:1 for the 9-12px text these carry).
 const AA_TEXT = 4.5;
-const TEXT_DARK = '#1a1b2e'; // --color-ink
+const TEXT_DARK = '#0a1628'; // --color-ink
 const TEXT_LIGHT = '#ffffff';
 /** Card surfaces the chips and counts sit on (tailwind.css surface-raised). */
 const SURFACE_LIGHT = '#ffffff';
-const SURFACE_DARK = '#1e1f34';
+const SURFACE_DARK = '#18294a';
 
 function srgbToLinear(channel: number): number {
   const c = channel / 255;
