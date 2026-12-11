@@ -266,7 +266,7 @@ function tooltipFor(member: PartitiveMemberLabeled): string | undefined {
       class="ellipsis-marker"
       fill="currentColor"
       font-size="12"
-      font-family="JetBrains Mono, monospace"
+      font-family="IBM Plex Mono, monospace"
       font-weight="600"
       opacity="0.7"
     >…</text>

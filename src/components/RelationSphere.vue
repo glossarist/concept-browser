@@ -1465,14 +1465,14 @@ defineExpose({ navigate });
 <style scoped>
 .rel-sphere {
   position: relative; flex: 1; min-height: 0; width: 100%;
-  background: #faf9f6; overflow: hidden;
-  --ink: #1a1b2e; --ink-mute: #636588; --surface: #fff; --rule: rgba(26,27,46,0.08); --blue: #2563eb;
+  background: #faf6ee; overflow: hidden;
+  --ink: #0a1628; --ink-mute: #516176; --surface: #fff; --rule: rgba(10,22,40,0.08); --blue: #2563eb;
   /* Hover accent — warm amber. Deliberately distinct from the blue focus ring
      and from any dataset color (all are cool/blue-gray tones). */
   --hover-glow: #f59e0b;
   --hover-glow-soft: rgba(245, 158, 11, 0.18);
 }
-.rel-sphere.dark { background: #0f1020; --ink: #f0f0f4; --ink-mute: #8d8faa; --surface: #1c1e32; --rule: rgba(255,255,255,0.08); --blue: #60a5fa; --hover-glow: #fbbf24; --hover-glow-soft: rgba(251, 191, 36, 0.22); }
+.rel-sphere.dark { background: #0a1628; --ink: #f5efe4; --ink-mute: #5c6880; --surface: #18294a; --rule: rgba(245,239,228,0.08); --blue: #89b4ef; --hover-glow: #fbbf24; --hover-glow-soft: rgba(251, 191, 36, 0.22); }
 
 .sp-canvas { position: absolute; inset: 0; overflow: hidden; cursor: grab; }
 .sp-canvas:active { cursor: grabbing; }
@@ -1509,7 +1509,7 @@ defineExpose({ navigate });
   border: 1px solid color-mix(in srgb, var(--ds-color, var(--ink)) 28%, transparent);
 }
 /* Dark mode — lighten the text (mix with white) and strengthen the
-   background tint so the dataset hue is still visible against #1c1e32. */
+   background tint so the dataset hue is still visible against #18294a. */
 .rel-sphere.dark :deep(.sp-badge) {
   color: color-mix(in srgb, var(--ds-color, var(--ink)) 72%, white);
   background: color-mix(in srgb, var(--ds-color, var(--ink)) 26%, transparent);

@@ -18,22 +18,25 @@ export default {
       // src/utils/font-variables.ts. Configuring them here would create
       // a second source of truth that can drift.
       colors: {
+        // OIML SMART ink ramp and surfaces — kept in step with the @theme
+        // block in src/styles/tailwind.css (the live Tailwind v4 config);
+        // anchored on site-shell tokens.css.
         ink: {
-          DEFAULT: '#1a1b2e',
-          50: '#f0f0f4',
-          100: '#dddde6',
-          200: '#b8b9cc',
-          300: '#8d8faa',
-          400: '#636588',
-          500: '#484a6e',
-          600: '#36385a',
-          700: '#2c2e4a',
-          800: '#1a1b2e',
-          900: '#0f1020',
+          DEFAULT: '#0a1628',
+          50: '#f0f3f8',
+          100: '#ebe3d2',
+          200: '#ddd2bd',
+          300: '#5c6880',
+          400: '#516176',
+          500: '#3a4a63',
+          600: '#2d3e59',
+          700: '#1d2f4d',
+          800: '#0a1628',
+          900: '#060e1c',
         },
         surface: {
-          DEFAULT: '#faf9f6',
-          alt: '#f3f2ee',
+          DEFAULT: '#faf6ee',
+          alt: '#f5ede0',
           raised: '#ffffff',
         },
       },

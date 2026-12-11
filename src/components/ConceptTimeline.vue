@@ -291,7 +291,7 @@ function eventIconPath(type: string): string {
           <!-- Year marker -->
           <div class="relative -ml-10 flex items-center gap-3 mb-3">
             <div class="w-9 h-9 rounded-full bg-surface-raised border border-ink-200/60 flex items-center justify-center relative z-10"
-              style="box-shadow: 0 0 0 3px var(--surface-color, #faf9f6);"
+              style="box-shadow: 0 0 0 3px var(--surface-color, #faf6ee);"
             >
               <span class="text-[11px] font-semibold text-ink-500 font-mono">{{ group.year }}</span>
             </div>
@@ -309,7 +309,7 @@ function eventIconPath(type: string): string {
               <!-- Node dot -->
               <div class="absolute -left-[29px] top-3.5 w-[11px] h-[11px] rounded-full ring-[3px] z-10"
                 :class="[eventDotColor(entry.eventType), eventRingColor(entry.eventType)]"
-                style="box-shadow: 0 0 0 2px var(--surface-color, #faf9f6);"
+                style="box-shadow: 0 0 0 2px var(--surface-color, #faf6ee);"
               ></div>
 
               <!-- Content -->
@@ -349,7 +349,7 @@ function eventIconPath(type: string): string {
           <!-- Node dot -->
           <div class="absolute -left-[29px] top-3.5 w-[11px] h-[11px] rounded-full ring-[3px] z-10"
             :class="[eventDotColor(entry.eventType), eventRingColor(entry.eventType)]"
-            style="box-shadow: 0 0 0 2px var(--surface-color, #faf9f6);"
+            style="box-shadow: 0 0 0 2px var(--surface-color, #faf6ee);"
           ></div>
 
           <!-- Content -->

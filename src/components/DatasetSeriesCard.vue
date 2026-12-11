@@ -117,17 +117,18 @@ function memberBadge(member: { isCurrent: boolean; isActive: boolean; status: st
 </template>
 
 <style scoped>
-/* Light theme tokens */
+/* Light theme tokens — the site-shell paper ramp and the brand's
+   amber-warm accent (tokens.css --accent-3). */
 .series-card {
-  --sc-bg: linear-gradient(180deg, rgba(255, 252, 240, 0.96) 0%, rgba(248, 240, 220, 0.92) 100%);
-  --sc-bg-solid: #FFFCF2;
-  --sc-ink: #0F1A30;
-  --sc-ink-soft: #2D3A52;
-  --sc-ink-mute: #5A6577;
-  --sc-rule: rgba(184, 147, 90, 0.30);
-  --sc-gold: #B8935A;
-  --sc-gold-deep: #8C6A3A;
-  --sc-badge-text: #FFFCF2;
+  --sc-bg: linear-gradient(180deg, rgba(250, 246, 238, 0.96) 0%, rgba(245, 237, 224, 0.92) 100%);
+  --sc-bg-solid: #faf6ee;
+  --sc-ink: #0a1628;
+  --sc-ink-soft: #3a4a63;
+  --sc-ink-mute: #5c6880;
+  --sc-rule: #ddd2bd;
+  --sc-gold: #d97706;
+  --sc-gold-deep: #92400e;
+  --sc-badge-text: #faf6ee;
 
   background: var(--sc-bg);
   border: 1px solid var(--sc-rule);
@@ -140,18 +141,18 @@ function memberBadge(member: { isCurrent: boolean; isActive: boolean; status: st
   color: var(--sc-ink);
 }
 
-/* Dark theme */
+/* Dark theme — the site-shell navy ramp with the dark amber accent. */
 .series-card.theme-dark,
 :global(.dark) .series-card {
-  --sc-bg: linear-gradient(180deg, rgba(36, 38, 60, 0.96) 0%, rgba(28, 30, 50, 0.92) 100%);
-  --sc-bg-solid: #1c1e32;
-  --sc-ink: #f0f0f4;
-  --sc-ink-soft: #dddde6;
-  --sc-ink-mute: #8d8faa;
-  --sc-rule: rgba(212, 175, 110, 0.40);
-  --sc-gold: #D4AF6E;
-  --sc-gold-deep: #B8935A;
-  --sc-badge-text: #1c1e32;
+  --sc-bg: linear-gradient(180deg, rgba(24, 41, 74, 0.96) 0%, rgba(19, 35, 61, 0.92) 100%);
+  --sc-bg-solid: #18294a;
+  --sc-ink: #f5efe4;
+  --sc-ink-soft: #c2cad8;
+  --sc-ink-mute: #9aa3b8;
+  --sc-rule: #1f3357;
+  --sc-gold: #fbbf24;
+  --sc-gold-deep: #fbbf24;
+  --sc-badge-text: #18294a;
 }
 
 .series-head {

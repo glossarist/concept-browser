@@ -42,22 +42,22 @@ describe('font-stack', () => {
     });
 
     it('supports monospace category for any slot', () => {
-      const font: FontConfigLike = { family: 'JetBrains Mono', category: 'monospace' };
+      const font: FontConfigLike = { family: 'IBM Plex Mono', category: 'monospace' };
       expect(fontStack(font, DEFAULT_CATEGORY.mono)).toBe(
-        "'JetBrains Mono', ui-monospace, \"JetBrains Mono\", Menlo, Monaco, monospace",
+        "'IBM Plex Mono', ui-monospace, Menlo, Monaco, monospace",
       );
     });
   });
 
   describe('DEFAULT_FONTS', () => {
-    it('preserves the Glossarist visual identity (serif title + serif heading + sans body + mono)', () => {
+    it('carries the OIML SMART house stack (Fraunces display + IBM Plex Sans body + IBM Plex Mono code)', () => {
       // These defaults are NOT a dictate — consumers can override any slot
-      // to any category. They exist so existing deployments don't change
-      // appearance on upgrade.
-      expect(DEFAULT_FONTS.title).toContain('DM Serif Display');
-      expect(DEFAULT_FONTS.heading).toContain('DM Serif Display');
-      expect(DEFAULT_FONTS.body).toContain('DM Sans');
-      expect(DEFAULT_FONTS.mono).toContain('JetBrains Mono');
+      // to any category. The faces are self-hosted by the deployment; the
+      // stacks degrade to the system fallbacks when they are absent.
+      expect(DEFAULT_FONTS.title).toContain('Fraunces');
+      expect(DEFAULT_FONTS.heading).toContain('Fraunces');
+      expect(DEFAULT_FONTS.body).toContain('IBM Plex Sans');
+      expect(DEFAULT_FONTS.mono).toContain('IBM Plex Mono');
     });
 
     it('every default stack includes the appropriate fallback category', () => {
