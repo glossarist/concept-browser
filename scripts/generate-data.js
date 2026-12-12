@@ -2650,7 +2650,7 @@ for (const ds of config.datasets || []) {
   }
 }
 var siteBranding = { ...config.branding };
-var basePathPrefix = process.env.BASE_PATH?.replace(/\/+$/, "") || "";
+var basePathPrefix = (process.env.BASE_PATH ?? config.basePath ?? "").replace(/\/+$/, "");
 for (const key of ["logo", "footerLogo"]) {
   const suffix = key === "logo" ? "logo.svg" : "footer-logo.svg";
   if (siteBranding[key]) {
@@ -2688,6 +2688,7 @@ for (const d of config.datasets) {
 writeJson(path3.join(PUBLIC, "site-config.json"), {
   id: config.id,
   domain: config.domain,
+  basePath: config.basePath || void 0,
   title: config.title,
   subtitle: config.subtitle,
   description: config.description,

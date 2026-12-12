@@ -20,7 +20,7 @@ npx concept-browser build
 # Upload dist/ to any static host (GitHub Pages, Netlify, S3, etc.) — or
 # serve it dynamically with glossarist-server: the REST API, SPARQL, MCP,
 # cited answers and verifiable credentials over the same build
-# (github.com/glossarist/glossarist-server, docs/deploy-new-client.md).
+# (github.com/glossarist/glossarist-server, docs/end-to-end.md).
 ```
 
 `site-config.yml` is the whole configuration — identity, brand, features,

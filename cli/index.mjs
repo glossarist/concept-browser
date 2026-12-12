@@ -24,13 +24,20 @@ const commands = {
   about:    async () => (await import('../scripts/process-about-pages.js')).main(),
 };
 
+const BOOLEAN_FLAGS = new Set(['force', 'check', 'help']);
+
 function parseArgs(argv) {
   const positional = [];
   const named = {};
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i].startsWith('--') && i + 1 < argv.length) {
-      named[argv[i].slice(2)] = argv[i + 1];
-      i++;
+    if (argv[i].startsWith('--')) {
+      const key = argv[i].slice(2);
+      if (BOOLEAN_FLAGS.has(key) || i + 1 >= argv.length || argv[i + 1].startsWith('--')) {
+        named[key] = true;
+      } else {
+        named[key] = argv[i + 1];
+        i++;
+      }
     } else if (!argv[i].startsWith('-')) {
       positional.push(argv[i]);
     }
@@ -73,14 +80,14 @@ Environment:
   if (cmd === 'init') {
     const { scaffoldProject } = await import('./scaffold.mjs');
     const result = scaffoldProject({
-      dir: named.dir ?? positional[0] ?? '.',
+      dir: named.dir ?? positional[1] ?? '.',
       id: named.id,
       title: named.title,
       uriBase: named['uri-base'],
       datasetId: named.dataset,
       datasetTitle: named['dataset-title'],
       basePath: named['base-path'],
-      force: 'force' in named,
+      force: Boolean(named.force),
     });
     for (const rel of result.written) console.log(`  wrote ${rel}`);
     for (const rel of result.skipped) console.log(`  kept ${rel} (exists; --force overwrites)`);
@@ -88,7 +95,7 @@ Environment:
 Next: replace datasets/${result.datasetId}/concepts/*.yaml with your concepts, then
   npm install && npx concept-browser build
 The static site lands in dist/. To serve it with the REST API, SPARQL and
-MCP, see github.com/glossarist/glossarist-server (docs/deploy-new-client.md).`);
+MCP, see github.com/glossarist/glossarist-server (docs/end-to-end.md).`);
     return;
   }
 
