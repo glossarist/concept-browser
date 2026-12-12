@@ -5,15 +5,28 @@ A statically deployable terminology browser. Install as an npm package, configur
 ## Quick Start
 
 ```bash
-# 1. Create your project
-mkdir my-dictionary && cd my-dictionary
-npm init -y
+# 1. Scaffold a working project (package.json, site-config.yml, a sample dataset)
+npx @glossarist/concept-browser init --id my-dictionary --title "My Dictionary" my-dictionary
+cd my-dictionary
 
-# 2. Install
-npm install @glossarist/concept-browser
+# 2. Install and build — the sample dataset builds as-is
+npm install
+npx concept-browser build
 
-# 3. Create site-config.yml
-cat > site-config.yml << 'EOF'
+# 3. Replace datasets/my-dictionary/concepts/*.yaml with your concepts,
+#    then build again.
+
+# 4. Deploy
+# Upload dist/ to any static host (GitHub Pages, Netlify, S3, etc.) — or
+# serve it dynamically with glossarist-server: the REST API, SPARQL, MCP,
+# cited answers and verifiable credentials over the same build
+# (github.com/glossarist/glossarist-server, docs/deploy-new-client.md).
+```
+
+`site-config.yml` is the whole configuration — identity, brand, features,
+datasets; nothing is written into the package:
+
+```yaml
 id: my-dictionary
 title: My Dictionary
 uri_base: https://example.com
@@ -21,13 +34,6 @@ datasets:
   - id: my-vocab
     title: My Vocabulary
     local_path: datasets/my-vocab    # or gcr_package: https://...
-EOF
-
-# 4. Build
-npx concept-browser build
-
-# 5. Deploy
-# Upload dist/ to any static host (GitHub Pages, Netlify, S3, etc.)
 ```
 
 ## How It Works
