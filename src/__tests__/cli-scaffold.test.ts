@@ -4,8 +4,10 @@
 // existing files are kept unless --force.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, readFileSync, existsSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 // @ts-expect-error — the scaffold is the CLI's plain-ESM runtime module
 import { scaffoldProject } from '../../cli/scaffold.mjs';
 
@@ -59,5 +61,21 @@ describe('init scaffold', () => {
     const forced = scaffoldProject({ dir, id: 'demo', force: true });
     expect(forced.written).toContain('site-config.yml');
     expect(readFileSync(join(dir, 'site-config.yml'), 'utf8')).toContain('id: demo');
+  });
+
+  it('normalizes a base path without a leading slash', () => {
+    scaffoldProject({ dir, id: 'demo', basePath: 'vocab' });
+    expect(readFileSync(join(dir, 'site-config.yml'), 'utf8')).toContain('base_path: /vocab/');
+  });
+
+  it('CLI init writes into the positional target directory and honours --force', () => {
+    const cli = resolve(fileURLToPath(import.meta.url), '../../../cli/index.mjs');
+    const target = join(dir, 'my-vocab');
+    execFileSync(process.execPath, [cli, 'init', '--id', 'my-vocab', '--title', 'My Vocabulary', '--base-path', 'vocab', target], { cwd: dir });
+    expect(existsSync(join(dir, 'init'))).toBe(false);
+    expect(readFileSync(join(target, 'site-config.yml'), 'utf8')).toContain('base_path: /vocab/');
+    writeFileSync(join(target, 'site-config.yml'), 'id: old\n');
+    execFileSync(process.execPath, [cli, 'init', '--id', 'my-vocab', target, '--force'], { cwd: dir });
+    expect(readFileSync(join(target, 'site-config.yml'), 'utf8')).toContain('id: my-vocab');
   });
 });

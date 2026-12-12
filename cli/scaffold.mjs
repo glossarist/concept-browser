@@ -31,7 +31,7 @@ The static site lands in \`dist/\` — upload it to any static host.
 The same project feeds [glossarist-server](https://github.com/glossarist/glossarist-server)
 for the REST API, SPARQL, MCP, cited answers and verifiable credentials:
 one ingest command loads \`dist/\` and switches the serving build
-(docs/deploy-new-client.md in that repository).
+(docs/end-to-end.md in that repository).
 
 ## Your data
 
@@ -62,6 +62,8 @@ export function scaffoldProject(opts) {
     readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8'),
   ).version;
 
+  const rawBase = opts.basePath ?? '/';
+  const basePath = (rawBase.startsWith('/') ? rawBase : `/${rawBase}`).replace(/\/?$/, '/');
   const files = [
     ['package.json', `${JSON.stringify({
       name: id,
@@ -78,7 +80,7 @@ export function scaffoldProject(opts) {
     ['site-config.yml', `id: ${id}
 title: ${title}
 uri_base: ${uriBase}
-base_path: ${(opts.basePath ?? '/').replace(/\/?$/, '/')}
+base_path: ${basePath}
 datasets:
   - id: ${datasetId}
     title: ${datasetTitle}

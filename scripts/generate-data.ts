@@ -1854,7 +1854,7 @@ for (const ds of config.datasets || []) {
 // Generate site-config.json from site config
 const siteBranding = { ...config.branding };
 // Rewrite logo paths to destination filenames and strip build-time fields
-const basePathPrefix = process.env.BASE_PATH?.replace(/\/+$/, '') || '';
+const basePathPrefix = (process.env.BASE_PATH ?? config.basePath ?? '').replace(/\/+$/, '');
 for (const key of ['logo', 'footerLogo']) {
   const suffix = key === 'logo' ? 'logo.svg' : 'footer-logo.svg';
   if (siteBranding[key]) {
@@ -1901,6 +1901,7 @@ for (const d of config.datasets) {
 writeJson(path.join(PUBLIC, 'site-config.json'), {
   id: config.id,
   domain: config.domain,
+  basePath: config.basePath || undefined,
   title: config.title,
   subtitle: config.subtitle,
   description: config.description,
