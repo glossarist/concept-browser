@@ -37,6 +37,11 @@ describe('init scaffold', () => {
     expect(concept).toMatch(new RegExp(`id: ${localizedId}\\s*$`, 'm'));
   });
 
+  it('writes the base path it is told to serve under', () => {
+    scaffoldProject({ dir, id: 'demo', basePath: '/vocab' });
+    expect(readFileSync(join(dir, 'site-config.yml'), 'utf8')).toContain('base_path: /vocab/');
+  });
+
   it('sanitizes ids and defaults the dataset to the site id', () => {
     const result = scaffoldProject({ dir, id: 'My Vocabulary!!' });
     expect(result.datasetId).toBe('my-vocabulary');
