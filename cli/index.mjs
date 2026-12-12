@@ -55,7 +55,7 @@ Commands:
   site       Same as build
   normalize  NFC-normalize YAML files in .datasets/
   doctor     Diagnose the local environment (deps, datasets, shapes, context)
-  init       Scaffold a working project (package.json, site-config.yml, a sample dataset)
+  init       Scaffold a working project (--base-path /vocab/ when served at a mount)
   serve      Preview a built site locally (--dir dist --port 4321 --api <register origin>)
 
 Options:
@@ -79,6 +79,7 @@ Environment:
       uriBase: named['uri-base'],
       datasetId: named.dataset,
       datasetTitle: named['dataset-title'],
+      basePath: named['base-path'],
       force: 'force' in named,
     });
     for (const rel of result.written) console.log(`  wrote ${rel}`);

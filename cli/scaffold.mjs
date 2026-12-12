@@ -78,7 +78,7 @@ export function scaffoldProject(opts) {
     ['site-config.yml', `id: ${id}
 title: ${title}
 uri_base: ${uriBase}
-
+base_path: ${(opts.basePath ?? '/').replace(/\/?$/, '/')}
 datasets:
   - id: ${datasetId}
     title: ${datasetTitle}
