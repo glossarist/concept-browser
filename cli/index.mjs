@@ -55,6 +55,7 @@ Commands:
   site       Same as build
   normalize  NFC-normalize YAML files in .datasets/
   doctor     Diagnose the local environment (deps, datasets, shapes, context)
+  init       Scaffold a working project (package.json, site-config.yml, a sample dataset)
   serve      Preview a built site locally (--dir dist --port 4321 --api <register origin>)
 
 Options:
@@ -67,6 +68,27 @@ Environment:
   SITE_URL             Deployment origin for astro (default: site-config.yml domain)
   GITHUB_TOKEN         GitHub token for private repos`);
     process.exit(cmd ? 0 : 1);
+  }
+
+  if (cmd === 'init') {
+    const { scaffoldProject } = await import('./scaffold.mjs');
+    const result = scaffoldProject({
+      dir: named.dir ?? positional[0] ?? '.',
+      id: named.id,
+      title: named.title,
+      uriBase: named['uri-base'],
+      datasetId: named.dataset,
+      datasetTitle: named['dataset-title'],
+      force: 'force' in named,
+    });
+    for (const rel of result.written) console.log(`  wrote ${rel}`);
+    for (const rel of result.skipped) console.log(`  kept ${rel} (exists; --force overwrites)`);
+    console.log(`
+Next: replace datasets/${result.datasetId}/concepts/*.yaml with your concepts, then
+  npm install && npx concept-browser build
+The static site lands in dist/. To serve it with the REST API, SPARQL and
+MCP, see github.com/glossarist/glossarist-server (docs/deploy-new-client.md).`);
+    return;
   }
 
   if (!process.env.SITE_CONFIG && !process.env.SITE_ID && named.site) {
