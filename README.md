@@ -1,6 +1,8 @@
 # Glossarist Concept Browser
 
 A statically deployable terminology browser. Install as an npm package, configure via YAML, build, deploy.
+> **Documentation:** <https://www.glossarist.org/docs/software/concept-browser> — part of the [Glossarist suite](https://www.glossarist.org/docs/software/) (8 products, one concept model).
+
 
 ## Quick Start
 
