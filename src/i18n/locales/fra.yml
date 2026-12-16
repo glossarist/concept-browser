@@ -640,6 +640,8 @@ studio.sparql.running: Exécution…
 studio.sparql.rows: "{n} lignes en {ms} ms"
 studio.sparql.empty: La requête n'a retourné aucune ligne.
 studio.sparql.limit: "Affichage des {n} premières lignes."
+studio.sparql.permalink: Copier le lien
+studio.sparql.copied: Lien copié
 studio.sparql.endpoint: Point d'accès en lecture seule — GET /sparql?query=… — le même que celui de l'API et des captures.
 
 studio.entities.title: Entités reconnues
