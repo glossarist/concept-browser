@@ -3,7 +3,8 @@
 // one question answered across every edition, the same entry in every
 // language, and one term across editions. Results come back as SPARQL JSON.
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from '../../i18n';
 import { useSiteConfig } from '../../config/use-site-config';
 import { sparqlQuery, sparqlRows, ProblemError, type SparqlTable } from '../../lib/register-api';
@@ -11,6 +12,8 @@ import { sparqlQuery, sparqlRows, ProblemError, type SparqlTable } from '../../l
 const { t } = useI18n();
 const { config } = useSiteConfig();
 const base = computed(() => String((config.value?.features?.apiBase as string | undefined) ?? ''));
+const route = useRoute();
+const router = useRouter();
 
 const PREFIXES = [
   'PREFIX skos: <http://www.w3.org/2004/02/skos/core#>',
@@ -34,17 +37,28 @@ const examples = computed(() => [
   },
 ]);
 
-const query = ref(examples.value[0].query);
+function incomingQuery(): string | null {
+  const q = route.query.query;
+  return typeof q === 'string' && q.trim() ? q : null;
+}
+
+const query = ref(incomingQuery() ?? examples.value[0].query);
 const table = ref<SparqlTable | null>(null);
 const error = ref('');
 const running = ref(false);
 const elapsed = ref(0);
+const copied = ref(false);
 const ROW_LIMIT = 200;
 
 async function run() {
   error.value = '';
   table.value = null;
   running.value = true;
+  // The URL is the permalink: every run publishes the current query as
+  // /sparql?query=… so the address bar (or the copy button) is shareable.
+  if (incomingQuery() !== query.value) {
+    await router.replace({ path: route.path, query: { ...route.query, query: query.value } });
+  }
   const started = performance.now();
   try {
     const json = await sparqlQuery(query.value, base.value);
@@ -56,6 +70,34 @@ async function run() {
     running.value = false;
   }
 }
+
+function permalink(): string {
+  const href = router.resolve({ path: route.path, query: { ...route.query, query: query.value } }).href;
+  return new URL(href, window.location.href).href;
+}
+
+async function copyPermalink() {
+  try {
+    await navigator.clipboard.writeText(permalink());
+    copied.value = true;
+    setTimeout(() => { copied.value = false; }, 1800);
+  } catch {
+    // Clipboard is unavailable outside a secure context — the address bar
+    // already carries the same permalink.
+  }
+}
+
+// Deep link (/sparql?query=…): a shared query shows and runs at once.
+onMounted(() => {
+  if (incomingQuery()) run();
+});
+
+watch(() => route.query.query, (incoming) => {
+  if (typeof incoming === 'string' && incoming !== query.value) {
+    query.value = incoming;
+    run();
+  }
+});
 
 function cell(value: string): string {
   return value.replace(/^https?:\/\/[^/]+\/vocab\//, '');
@@ -90,6 +132,12 @@ const shownRows = computed(() => table.value?.rows.slice(0, ROW_LIMIT) ?? []);
       <button class="btn-primary disabled:opacity-50" :disabled="running" @click="run" data-testid="sparql-run">
         {{ running ? t('studio.sparql.running') : t('studio.sparql.run') }}
       </button>
+      <button
+        v-if="table"
+        class="text-xs px-3 py-1.5 rounded-full border border-ink-100 text-ink-500 hover:bg-ink-50 transition-colors"
+        @click="copyPermalink"
+        data-testid="sparql-permalink"
+      >{{ copied ? t('studio.sparql.copied') : t('studio.sparql.permalink') }}</button>
       <span v-if="table" class="text-xs text-ink-300">{{ t('studio.sparql.rows', { n: String(table.rows.length), ms: String(elapsed) }) }}</span>
     </div>
 

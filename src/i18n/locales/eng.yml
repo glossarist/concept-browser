@@ -679,6 +679,8 @@ studio.sparql.running: Running…
 studio.sparql.rows: "{n} rows in {ms} ms"
 studio.sparql.empty: The query returned no rows.
 studio.sparql.limit: "Showing the first {n} rows."
+studio.sparql.permalink: Copy link
+studio.sparql.copied: Link copied
 studio.sparql.endpoint: Read-only endpoint — GET /sparql?query=… — the same endpoint the API and the captures use.
 
 studio.entities.title: Recognized entities
