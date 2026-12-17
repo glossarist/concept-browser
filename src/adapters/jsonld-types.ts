@@ -11,6 +11,8 @@
 
 export interface JsonLdContent {
   'gl:content'?: string;
+  'gl:hasDefinitionType'?: string;
+  'definition_type'?: string;
 }
 
 export interface JsonLdDate {

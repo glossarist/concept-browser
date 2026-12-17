@@ -96,6 +96,7 @@ export const GL = {
 
   // Content (definition, notes, examples, annotations)
   CONTENT: 'gl:content',
+  DEFINITION_TYPE: 'gl:hasDefinitionType',
 
   // Date
   DATE: 'gl:date',
