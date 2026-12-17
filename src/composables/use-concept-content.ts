@@ -3,7 +3,6 @@ import type { Concept, LocalizedConcept, ConceptSource, Designation, DetailedDef
 import type { Manifest } from '../adapters/types';
 import type { RenderOptions } from '../utils/content-renderer';
 import { renderContent, cleanContent } from '../utils/content-renderer';
-import { getAnnotations } from '../adapters/model-bridge';
 import { getPreferredTerm, entryStatusColor, entryStatusLabel, entryStatusDefinition } from '../utils/concept-helpers';
 import { sortLanguages } from '../utils/lang';
 import { useSiteConfig } from '../config/use-site-config';
@@ -69,7 +68,7 @@ export function useConceptContent(
 
       const definition = lc.definitions
         .map(d => d.content).filter(Boolean).join('\n\n');
-      const annotations = getAnnotations(lc).map(a => a.content).filter(Boolean);
+      const annotations = lc.annotations.map(a => a.content).filter(Boolean);
       const opts = renderOpts.value;
 
       const buildExample = (e: { content?: string } | undefined): ExampleEntry | null => {

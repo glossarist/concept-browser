@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { conceptFromJson, getRelatedSourceId, getRelatedCitation } from '../adapters/model-bridge';
+import { conceptFromJson } from '../adapters/model-bridge';
 
 describe('model-bridge — source id mapping', () => {
   it('preserves concept-level sources alongside localized sources', () => {
@@ -81,7 +81,7 @@ describe('model-bridge — reference citation mapping via WeakMap bridges', () =
     const related = lc.related;
     expect(related).toHaveLength(1);
     expect(related[0].content).toEqual({ default: 'entity data type' });
-    expect(getRelatedSourceId(related[0])).toBe('iso-10303-2-def');
+    expect(related[0].sourceId).toBe('iso-10303-2-def');
   });
 
   it('maps gl:citation from JSON-LD reference', () => {
@@ -118,12 +118,12 @@ describe('model-bridge — reference citation mapping via WeakMap bridges', () =
     const related = lc.related;
     expect(related).toHaveLength(1);
 
-    const citation = getRelatedCitation(related[0]);
+    const citation = related[0].citation;
     expect(citation).toBeDefined();
-    expect((citation!.ref as any).source).toBe('OIML V2-200:2012');
-    expect((citation!.ref as any).id).toBe('2.2');
-    expect((citation!.locality as any).type).toBe('clause');
-    expect((citation!.locality as any).reference_from).toBe('2.2');
+    expect(citation?.ref?.source).toBe('OIML V2-200:2012');
+    expect(citation?.ref?.id).toBe('2.2');
+    expect(citation?.locality?.type).toBe('clause');
+    expect(citation?.locality?.referenceFrom).toBe('2.2');
   });
 
   it('maps gl:citation with link', () => {
@@ -154,8 +154,8 @@ describe('model-bridge — reference citation mapping via WeakMap bridges', () =
     const concept = conceptFromJson(doc);
     const lc = concept.localization('eng')!;
     const related = lc.related;
-    const citation = getRelatedCitation(related[0]);
-    expect(citation!.link).toBe('https://iso.org/standard/62085.html');
+    const citation = related[0].citation;
+    expect(citation?.link).toBe('https://iso.org/standard/62085.html');
   });
 
   it('returns null for RelatedConcept without bridged fields', () => {
@@ -177,7 +177,7 @@ describe('model-bridge — reference citation mapping via WeakMap bridges', () =
 
     const concept = conceptFromJson(doc);
     const lc = concept.localization('eng')!;
-    expect(getRelatedSourceId(lc.related[0])).toBeNull();
-    expect(getRelatedCitation(lc.related[0])).toBeNull();
+    expect(lc.related[0].sourceId).toBeNull();
+    expect(lc.related[0].citation).toBeNull();
   });
 });
