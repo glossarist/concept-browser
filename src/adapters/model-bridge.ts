@@ -174,6 +174,11 @@ function mapLocalityFromJsonLd(rawLoc: JsonLdLocality | undefined): Record<strin
 
 function mapDetailedDefinitionFromJsonLd(d: any): Record<string, unknown> {
   const result: Record<string, unknown> = { content: d[GL.CONTENT] ?? '' };
+  const rawType = d[GL.DEFINITION_TYPE] ?? d['definition_type'] ?? d.definitionType;
+  if (typeof rawType === 'string' && rawType) {
+    // the emitter may write the taxonomy IRI or the bare enum value
+    result.type = rawType.includes('/') ? rawType.split('/').filter(Boolean).pop() : rawType;
+  }
   if (d[GL.EXAMPLES]?.length) {
     result.examples = d[GL.EXAMPLES].map(mapDetailedDefinitionFromJsonLd);
   }
