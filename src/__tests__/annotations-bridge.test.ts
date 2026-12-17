@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { conceptFromJson, getAnnotations } from '../adapters/model-bridge';
+import { conceptFromJson } from '../adapters/model-bridge';
 
 function makeJsonLdConcept(annotations: { content: string }[] = []) {
   return {
@@ -23,7 +23,7 @@ function makeJsonLdConcept(annotations: { content: string }[] = []) {
   };
 }
 
-describe('annotations bridge (getAnnotations)', () => {
+describe('annotations (native LocalizedConcept.annotations)', () => {
   it('preserves annotations from JSON-LD', () => {
     const doc = makeJsonLdConcept([
       { content: 'first annotation' },
@@ -33,7 +33,7 @@ describe('annotations bridge (getAnnotations)', () => {
     const lc = concept.localization('eng');
     expect(lc).toBeTruthy();
 
-    const ann = getAnnotations(lc!);
+    const ann = lc!.annotations;
     expect(ann).toHaveLength(2);
     expect(ann[0].content).toBe('first annotation');
     expect(ann[1].content).toBe('second annotation');
@@ -43,14 +43,14 @@ describe('annotations bridge (getAnnotations)', () => {
     const doc = makeJsonLdConcept([]);
     const concept = conceptFromJson(doc);
     const lc = concept.localization('fra')!;
-    expect(getAnnotations(lc)).toEqual([]);
+    expect(lc.annotations).toEqual([]);
   });
 
   it('returns empty array for language without annotations', () => {
     const doc = makeJsonLdConcept([{ content: 'only eng' }]);
     const concept = conceptFromJson(doc);
     const lc = concept.localization('fra')!;
-    expect(getAnnotations(lc)).toEqual([]);
+    expect(lc.annotations).toEqual([]);
   });
 
   it('preserves annotations from glossarist native format', () => {
@@ -67,7 +67,7 @@ describe('annotations bridge (getAnnotations)', () => {
     };
     const concept = conceptFromJson(doc);
     const lc = concept.localization('eng')!;
-    const ann = getAnnotations(lc);
+    const ann = lc.annotations;
     expect(ann).toHaveLength(1);
     expect(ann[0].content).toBe('native annotation');
   });
@@ -82,6 +82,6 @@ describe('annotations bridge (getAnnotations)', () => {
     expect(lc.notes).toHaveLength(1);
     expect(lc.notes[0].content).toBe('a note');
     expect(lc.primaryDesignation).toBe('test term');
-    expect(getAnnotations(lc)).toHaveLength(1);
+    expect(lc.annotations).toHaveLength(1);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { conceptFromJson, getRelatedSourceId, getRelatedCitation } from '../adapters/model-bridge';
+import { conceptFromJson } from '../adapters/model-bridge';
 
 describe('model-bridge — mapRefFromJsonLd', () => {
   it('maps string ref to { source }', () => {
@@ -138,14 +138,14 @@ describe('model-bridge — citation bridge round-trip', () => {
     // All fields preserved through the bridge (glossarist 0.4.20+
     // normalizes content to a localized hash)
     expect(rc.content).toEqual({ default: 'entity' });
-    expect(getRelatedSourceId(rc)).toBe('vim-2.2');
+    expect(rc.sourceId).toBe('vim-2.2');
 
-    const citation = getRelatedCitation(rc)!;
-    expect((citation.ref as any).source).toBe('OIML V2-200:2012');
-    expect((citation.ref as any).id).toBe('2.2');
+    const citation = rc.citation!;
+    expect(citation.ref?.source).toBe('OIML V2-200:2012');
+    expect(citation.ref?.id).toBe('2.2');
     // Citation locality is stored as raw dict (snake_case from mapLocalityFromJsonLd)
-    expect((citation.locality as any).type).toBe('definition');
-    expect((citation.locality as any).reference_from).toBe('2.2');
+    expect(citation.locality?.type).toBe('definition');
+    expect(citation.locality?.referenceFrom).toBe('2.2');
     expect(citation.link).toBe('https://example.com/vim');
   });
 });

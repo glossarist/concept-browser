@@ -4,14 +4,7 @@ Bridges in `src/adapters/model-bridge.ts` manually map fields between JSON-LD wi
 
 ## Active Bridges
 
-| # | Field | Model Class | Bridge Type | Status |
-|---|-------|-------------|-------------|--------|
-| 1 | `annotations` | `LocalizedConcept` | `WeakMap` | Pending upstream |
-| 2 | `designationTarget` | `RelatedConcept` | `WeakMap` | Pending upstream |
-| 3 | `refText` | `ConceptRef` | `WeakMap` | Pending upstream |
-| 4 | `relatedSourceId` | `RelatedConcept` | `WeakMap` | Pending upstream |
-| 5 | `relatedCitation` | `RelatedConcept` | `WeakMap` | Pending upstream |
-| 6 | `sourcedFrom` | `ConceptSource` | Inline attach | Pending upstream |
+None — all six manual bridges retired (see Removed bridges).
 
 ## Removed bridges
 
@@ -19,6 +12,12 @@ Bridges in `src/adapters/model-bridge.ts` manually map fields between JSON-LD wi
 |---|-------|-----------|--------|
 | 7 | `partitiveRelations` | feat/partitive-v2-nativize | glossarist 0.4.20 ships native v2 model — `Concept.partitiveRelations` is the SSOT |
 | 8 | `presence × count` reverse-map into `multiplicity` | v0.7.87 | glossarist 0.4.26 publishes MECE-native `PartitiveMember` with `presence`, `count`, `is_delimiting` fields. `multiplicity` is gone; ISO 704 names are derived via `multiplicityFromPair(presence, count)` from `glossarist/models`. |
+| 1 | `annotations` | feat/retire-model-bridges | native `LocalizedConcept.annotations` (glossarist model) — bridge removed |
+| 2 | `designationTarget` | feat/retire-model-bridges | native `RelatedConcept.target` — bridge removed |
+| 3 | `refText` | feat/retire-model-bridges | native `ConceptRef.text` — bridge removed |
+| 4 | `relatedSourceId` | feat/retire-model-bridges | glossarist 0.4.68 ships native `RelatedConcept.sourceId` — bridge removed |
+| 5 | `relatedCitation` | feat/retire-model-bridges | glossarist 0.4.68 ships native `RelatedConcept.citation` (`Citation`) — bridge removed |
+| 6 | `sourcedFrom` | feat/retire-model-bridges | native `ConceptSource.sourced_from` / `sourcedFrom` — bridge removed |
 
 ## Active migrations (NOT bridges — documented adaptations between glossarist versions)
 

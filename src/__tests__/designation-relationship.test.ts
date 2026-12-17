@@ -1,8 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   conceptFromJson,
-  getDesignationTarget,
-  getRefText,
 } from '../adapters/model-bridge';
 
 // ── Designation relationship: gl:target ────────────────────────────────────
@@ -42,7 +40,7 @@ describe('designation relationship bridge', () => {
 
     const rc = term.related[0];
     expect(rc.type).toBe('abbreviated_form_for');
-    expect(getDesignationTarget(rc as any)).toBe('Portable Document Format');
+    expect(rc.target).toBe('Portable Document Format');
   });
 
   it('returns null for concept-level relationships (no target)', () => {
@@ -50,7 +48,7 @@ describe('designation relationship bridge', () => {
     const concept = conceptFromJson(doc);
     const rc = concept.localization('eng')!.terms[0].related[0];
     expect(rc.type).toBe('abbreviated_form_for');
-    expect(getDesignationTarget(rc as any)).toBeNull();
+    expect(rc.target).toBeNull();
   });
 
   it('handles short_form_for designation target', () => {
@@ -58,7 +56,7 @@ describe('designation relationship bridge', () => {
     const concept = conceptFromJson(doc);
     const rc = concept.localization('eng')!.terms[0].related[0];
     expect(rc.type).toBe('short_form_for');
-    expect(getDesignationTarget(rc as any)).toBe('kilogram');
+    expect(rc.target).toBe('kilogram');
   });
 
   it('preserves designation target from glossarist native format', () => {
@@ -78,7 +76,7 @@ describe('designation relationship bridge', () => {
     };
     const concept = conceptFromJson(doc);
     const rc = concept.localization('eng')!.terms[0].related[0];
-    expect(getDesignationTarget(rc as any)).toBe('Portable Document Format');
+    expect(rc.target).toBe('Portable Document Format');
   });
 
   it('designation without related returns empty related array', () => {
@@ -127,7 +125,7 @@ describe('ConceptRef text bridge', () => {
     expect(rc.ref).toBeTruthy();
     expect(rc.ref!.source).toBe('iso');
     expect(rc.ref!.id).toBe('123');
-    expect(getRefText(rc.ref!)).toBe('Some Term');
+    expect(rc.ref!.text).toBe('Some Term');
   });
 
   it('returns null when ref has no text', () => {
@@ -150,7 +148,7 @@ describe('ConceptRef text bridge', () => {
     const concept = conceptFromJson(doc);
     const rc = concept.localization('eng')!.related[0];
     expect(rc.ref).toBeTruthy();
-    expect(getRefText(rc.ref!)).toBeNull();
+    expect(rc.ref!.text).toBeNull();
   });
 
   it('preserves ref text from glossarist native format', () => {
@@ -167,7 +165,7 @@ describe('ConceptRef text bridge', () => {
     };
     const concept = conceptFromJson(doc);
     const rc = concept.localization('eng')!.related[0];
-    expect(getRefText(rc.ref!)).toBe('Parent Term');
+    expect(rc.ref!.text).toBe('Parent Term');
   });
 });
 
@@ -197,8 +195,8 @@ describe('designation target matching robustness', () => {
     // Terms are in model order, not raw order
     const pdf = lc.terms.find(t => t.designation === 'PDF')!;
     const iso = lc.terms.find(t => t.designation === 'ISO')!;
-    expect(getDesignationTarget(pdf.related[0] as any)).toBe('Portable Document Format');
-    expect(getDesignationTarget(iso.related[0] as any)).toBe('International Organization for Standardization');
+    expect(pdf.related[0].target).toBe('Portable Document Format');
+    expect(iso.related[0].target).toBe('International Organization for Standardization');
   });
 });
 
