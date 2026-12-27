@@ -734,3 +734,26 @@ studio.ask.examples: Try one of these
 studio.ask.example.legal: What is legal metrology?
 studio.ask.example.measurand: Qu'est-ce qu'un mesurande ?
 studio.ask.example.refusal: What is the capital of Australia?
+
+verification.title: Verification
+verification.absent: No verification receipt was published for this dataset.
+verification.failed: The verification receipt could not be loaded.
+verification.retry: Retry
+verification.shacl: SHACL shapes
+verification.shapeCount: "{count} shapes"
+verification.verdictPass: pass
+verification.verdictFail: "{count} violations"
+verification.filesValidated: "{count} file(s) validated"
+verification.notRecorded: not recorded
+verification.runId: Build run
+verification.generatedAt: Generated
+verification.status: Status
+verification.source: Source repository
+verification.revision: Source revision
+verification.concepts: Concepts
+verification.relationships: Relationships
+verification.languages: Languages
+verification.terms: terms
+verification.definitions: definitions
+verification.hashes: Artifact hashes
+verification.conformance: Conformance report

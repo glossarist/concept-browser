@@ -9,6 +9,7 @@ import { FORMAT_LABELS } from '../config/types';
 import { langName, langLabel, sortLanguages } from '../utils/lang';
 import ConceptCard from '../components/ConceptCard.vue';
 import DatasetSeriesCard from '../components/DatasetSeriesCard.vue';
+import VerificationPanel from '../components/VerificationPanel.vue';
 import { useI18n, locale } from '../i18n';
 import { useSiteConfig } from '../config/use-site-config';
 import type { SectionNode, ConceptSummary } from '../adapters/types';
@@ -379,6 +380,9 @@ function clearSection() {
         </a>
       </div>
     </div>
+
+    <!-- Verification receipt (issue #338): conformance, provenance, counts. -->
+    <VerificationPanel v-if="manifest" :register-id="registerId" />
 
     <!-- Loading state (initial dataset load) -->
     <div v-if="loading || (!adapter?.index && !localError)" class="space-y-4 py-4">

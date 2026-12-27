@@ -56,6 +56,9 @@ export interface Manifest {
   conceptCount: number;
   conceptUrlTemplate: string;
   indexUrl: string;
+  /** `data/{register}/verification.json` — the build's own receipt
+   *  (counts, provenance, run id, artifact hashes). `{baseUrl}` template. */
+  verificationUrl?: string;
   contextUrl: string;
   uriBase: string;
   status: string;

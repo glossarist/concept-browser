@@ -35,6 +35,8 @@ import { buildVocabularyTurtle } from './lib/vocab-turtle';
 import { buildAgentsTurtle } from './lib/agents-turtle';
 import { buildVersionHistoryTurtle } from './lib/version-turtle';
 import { buildBibliographyTurtle } from './lib/bibliography-turtle';
+import { buildVerificationReceipt, REVISION_NOT_RECORDED_REASON, SHACL_NOT_RECORDED_REASON } from './lib/verification-receipt';
+import { readShaclShapeCount } from './lib/shacl-shapes';
 import { ttlLit } from './lib/turtle-escape';
 import { firstNonEmpty } from './lib/first-non-empty';
 import { normalizeBibliography } from './lib/bibliography';
@@ -102,6 +104,23 @@ function writeJson(filePath, data) {
   fs.writeFileSync(filePath, JSON.stringify(data));
 }
 
+function sha256File(filePath) {
+  return createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+}
+
+// One run id per build: the PROV activity record and every register's
+// verification receipt must name the SAME run, so the id is fixed once
+// at module load and passed around, never recomputed per artifact.
+const RUN_ID = process.env.GITHUB_RUN_ID
+  ? `${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT ?? '1'}`
+  : `local-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+
+// Verification receipts (#338) name the SHACL shape set a register is
+// held to. The vendored shapes file is shared by every register — parse
+// it once per build, not once per register.
+const SHACL_SHAPES_RELATIVE_PATH = 'data/concept-model/shapes/glossarist.shacl.ttl';
+const SHACL_SHAPE_COUNT = await readShaclShapeCount(path.join(__dirname, '..', SHACL_SHAPES_RELATIVE_PATH));
+
 async function writeDatasetRdf(register, manifest, concepts, refMaps, opts) {
   const uriBase = refMaps?.uriBase;
   if (!uriBase) throw new Error('generate-data: uriBase is required — set uriBase in site-config.yml');
@@ -152,9 +171,7 @@ async function writeDatasetRdf(register, manifest, concepts, refMaps, opts) {
 }
 
 async function writeBuildActivity(conceptCount, datasetRegisters, baseUri) {
-  const runId = process.env.GITHUB_RUN_ID
-    ? `${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT ?? '1'}`
-    : `local-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+  const runId = RUN_ID;
   const startedAt = process.env.BUILD_STARTED_AT ?? new Date(Date.now() - 60_000).toISOString();
   const endedAt = new Date().toISOString();
   const gitSha = process.env.GITHUB_SHA ?? null;
@@ -180,7 +197,6 @@ async function writeBuildActivity(conceptCount, datasetRegisters, baseUri) {
   fs.writeFileSync(path.join(activityDir, `${runId}.ttl`), ttl);
   console.log(`Emitted build activity record: data/activity/${runId}.ttl`);
 }
-
 
 function buildPatternIndex(datasets: Record<string, any>[], registerCache: Record<string, any>) {
   const entries: { prefix: string; datasetId: string }[] = [];
@@ -1297,6 +1313,7 @@ async function processDataset(dir, register, opts) {
     relationshipCount: totalRelationships,
     conceptUrlTemplate: '{baseUrl}/concepts/{conceptId}.json',
     indexUrl: '{baseUrl}/index.json',
+    verificationUrl: '{baseUrl}/verification.json',
     contextUrl: 'https://glossarist.org/ns/context.jsonld',
     uriBase: refMaps.uriBase,
     status: 'valid',
@@ -1330,6 +1347,38 @@ async function processDataset(dir, register, opts) {
     ? bulkFormats.filter(f => opts.bulkExports.includes(f.format))
     : bulkFormats;
   writeJson(path.join(DATA, register, 'manifest.json'), manifest);
+
+  // Verification receipt (issue #338): the build's own statement about
+  // this register — counts, provenance, the PROV run id, and the sha256
+  // of the published index + manifest for reproducibility. Emitted after
+  // the manifest write so the manifest hash covers the file a reader
+  // actually gets. Own timed phase line: a silent window here is a bug.
+  const receiptStart = Date.now();
+  const receipt = buildVerificationReceipt({
+    registerId: register,
+    generatedAt: new Date().toISOString(),
+    status: manifest.status,
+    runId: RUN_ID,
+    conceptCount: concepts.length,
+    languageStats: langStats,
+    relationshipCount: Number(totalRelationships),
+    sourceRepository: opts.sourceRepo ?? null,
+    sourceRevision: null,
+    sourceRevisionReason: REVISION_NOT_RECORDED_REASON,
+    shacl: {
+      status: 'not_recorded',
+      shapeCount: SHACL_SHAPE_COUNT,
+      shapesPath: SHACL_SHAPE_COUNT === null ? undefined : SHACL_SHAPES_RELATIVE_PATH,
+      reason: SHACL_NOT_RECORDED_REASON,
+    },
+    indexSha256: sha256File(path.join(DATA, register, 'index.json')),
+    manifestSha256: sha256File(path.join(DATA, register, 'manifest.json')),
+  });
+  writeJson(path.join(DATA, register, 'verification.json'), receipt);
+  console.log(
+    `  Verification receipt: ${((Date.now() - receiptStart) / 1000).toFixed(1)}s `
+    + `(run ${receipt.runId}, ${receipt.conformance.shacl.shapeCount ?? '?'} SHACL shapes, verdict ${receipt.conformance.shacl.status})`,
+  );
 
   // Copy bibliography.yaml → bibliography.json
   // ALWAYS emit bibliography.json — empty stub `{ bibliography: [] }` when no

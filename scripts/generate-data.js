@@ -1074,6 +1074,93 @@ async function buildBibliographyTurtle(register, bibliographyJson, baseUri) {
   return writeTurtle6(quads, { prefixes: writerPrefixes6() });
 }
 
+// scripts/lib/verification-receipt.ts
+var VERIFICATION_RECEIPT_SCHEMA_VERSION = "1.0.0";
+var REVISION_NOT_RECORDED_REASON = "fetch-datasets does not record a source revision for this dataset.";
+var REPOSITORY_NOT_RECORDED_REASON = "Neither register.yaml nor site-config.yml declares a source repository.";
+var SHACL_NOT_RECORDED_REASON = "The SHACL gate runs as a separate build step (`npm run validate:shacl`); this build recorded no verdict.";
+function buildVerificationReceipt(input) {
+  const {
+    registerId,
+    generatedAt,
+    status,
+    runId,
+    conceptCount,
+    languageStats,
+    relationshipCount,
+    sourceRepository = null,
+    sourceRevision = null,
+    sourceRevisionReason,
+    sourceRepositoryReason,
+    shacl,
+    indexSha256,
+    manifestSha256
+  } = input;
+  const repository = typeof sourceRepository === "string" && sourceRepository.trim() ? sourceRepository.trim() : null;
+  const revision = typeof sourceRevision === "string" && sourceRevision.trim() ? sourceRevision.trim() : null;
+  const source = {
+    repository,
+    ...repository ? {} : { repositoryReason: sourceRepositoryReason ?? REPOSITORY_NOT_RECORDED_REASON },
+    revision,
+    ...revision ? {} : { revisionReason: sourceRevisionReason ?? REVISION_NOT_RECORDED_REASON }
+  };
+  return {
+    schemaVersion: VERIFICATION_RECEIPT_SCHEMA_VERSION,
+    registerId,
+    generatedAt,
+    status,
+    runId,
+    conceptCount,
+    languageStats,
+    relationshipCount,
+    source,
+    conformance: {
+      shacl: shacl ?? {
+        status: "not_recorded",
+        shapeCount: null,
+        reason: SHACL_NOT_RECORDED_REASON
+      }
+    },
+    hashes: { indexSha256, manifestSha256 }
+  };
+}
+
+// scripts/lib/shacl-shapes.ts
+import { readFileSync as readFileSync3 } from "fs";
+import { Parser as N3Parser } from "n3";
+var RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+var SHACL_NODE_SHAPE = "http://www.w3.org/ns/shacl#NodeShape";
+async function readShaclShapeCount(shapesPath) {
+  let text;
+  try {
+    text = readFileSync3(shapesPath, "utf8");
+  } catch {
+    return null;
+  }
+  const shapeIds = /* @__PURE__ */ new Set();
+  const parser = new N3Parser({ baseIRI: `file://${shapesPath}` });
+  try {
+    await new Promise((resolve2, reject) => {
+      parser.parse(text, (err, quad) => {
+        if (err) {
+          reject(err);
+          return;
+        }
+        if (quad) {
+          if (quad.predicate.value === RDF_TYPE && quad.object.value === SHACL_NODE_SHAPE) {
+            shapeIds.add(quad.subject.value);
+          }
+        } else {
+          resolve2();
+        }
+      });
+    });
+  } catch {
+    return null;
+  }
+  return shapeIds.size;
+}
+
 // scripts/lib/first-non-empty.ts
 function firstNonEmpty(...vals) {
   for (const v of vals) {
@@ -1283,6 +1370,12 @@ function writeJson(filePath, data) {
   fs2.mkdirSync(path3.dirname(filePath), { recursive: true });
   fs2.writeFileSync(filePath, JSON.stringify(data));
 }
+function sha256File(filePath) {
+  return createHash2("sha256").update(fs2.readFileSync(filePath)).digest("hex");
+}
+var RUN_ID = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT ?? "1"}` : `local-${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}`;
+var SHACL_SHAPES_RELATIVE_PATH = "data/concept-model/shapes/glossarist.shacl.ttl";
+var SHACL_SHAPE_COUNT = await readShaclShapeCount(path3.join(__dirname3, "..", SHACL_SHAPES_RELATIVE_PATH));
 async function writeDatasetRdf(register, manifest, concepts, refMaps2, opts) {
   const uriBase = refMaps2?.uriBase;
   if (!uriBase) throw new Error("generate-data: uriBase is required \u2014 set uriBase in site-config.yml");
@@ -1327,7 +1420,7 @@ async function writeDatasetRdf(register, manifest, concepts, refMaps2, opts) {
   fs2.writeFileSync(path3.join(DATA, register, `${register}.ttl`), ttl);
 }
 async function writeBuildActivity(conceptCount, datasetRegisters, baseUri) {
-  const runId = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT ?? "1"}` : `local-${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}`;
+  const runId = RUN_ID;
   const startedAt = process.env.BUILD_STARTED_AT ?? new Date(Date.now() - 6e4).toISOString();
   const endedAt = (/* @__PURE__ */ new Date()).toISOString();
   const gitSha = process.env.GITHUB_SHA ?? null;
@@ -2169,6 +2262,7 @@ async function processDataset(dir, register, opts) {
     relationshipCount: totalRelationships,
     conceptUrlTemplate: "{baseUrl}/concepts/{conceptId}.json",
     indexUrl: "{baseUrl}/index.json",
+    verificationUrl: "{baseUrl}/verification.json",
     contextUrl: "https://glossarist.org/ns/context.jsonld",
     uriBase: refMaps.uriBase,
     status: "valid",
@@ -2196,6 +2290,31 @@ async function processDataset(dir, register, opts) {
   addBulkFormat(`${register}.ttl`);
   manifest.bulkFormats = opts.bulkExports?.length ? bulkFormats.filter((f) => opts.bulkExports.includes(f.format)) : bulkFormats;
   writeJson(path3.join(DATA, register, "manifest.json"), manifest);
+  const receiptStart = Date.now();
+  const receipt = buildVerificationReceipt({
+    registerId: register,
+    generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    status: manifest.status,
+    runId: RUN_ID,
+    conceptCount: concepts.length,
+    languageStats: langStats,
+    relationshipCount: Number(totalRelationships),
+    sourceRepository: opts.sourceRepo ?? null,
+    sourceRevision: null,
+    sourceRevisionReason: REVISION_NOT_RECORDED_REASON,
+    shacl: {
+      status: "not_recorded",
+      shapeCount: SHACL_SHAPE_COUNT,
+      shapesPath: SHACL_SHAPE_COUNT === null ? void 0 : SHACL_SHAPES_RELATIVE_PATH,
+      reason: SHACL_NOT_RECORDED_REASON
+    },
+    indexSha256: sha256File(path3.join(DATA, register, "index.json")),
+    manifestSha256: sha256File(path3.join(DATA, register, "manifest.json"))
+  });
+  writeJson(path3.join(DATA, register, "verification.json"), receipt);
+  console.log(
+    `  Verification receipt: ${((Date.now() - receiptStart) / 1e3).toFixed(1)}s (run ${receipt.runId}, ${receipt.conformance.shacl.shapeCount ?? "?"} SHACL shapes, verdict ${receipt.conformance.shacl.status})`
+  );
   const bibPath = path3.join(sourceRoot, "bibliography.yaml");
   if (fs2.existsSync(bibPath)) {
     const rawBib = readYaml(bibPath);

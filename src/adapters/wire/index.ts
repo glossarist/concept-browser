@@ -65,5 +65,16 @@ export type {
   CiteResolution,
 } from '../types';
 
+// Verification receipt — `data/{register}/verification.json`, emitted by
+// generate-data and read by the dataset page (issue #338)
+export type {
+  VerificationReceipt,
+  VerificationReceiptInput,
+  VerificationReceiptSource,
+  VerificationReceiptShacl,
+  VerificationShaclStatus,
+  VerificationLanguageStat,
+} from '../../../scripts/lib/verification-receipt';
+
 // Wire-key constants (runtime value, not just type)
 export { GL } from '../wire-keys';
