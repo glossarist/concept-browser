@@ -35,6 +35,15 @@ import { buildVocabularyTurtle } from './lib/vocab-turtle';
 import { buildAgentsTurtle } from './lib/agents-turtle';
 import { buildVersionHistoryTurtle } from './lib/version-turtle';
 import { buildBibliographyTurtle } from './lib/bibliography-turtle';
+import { buildVerificationReceipt, REVISION_NOT_RECORDED_REASON, SHACL_NOT_RECORDED_REASON } from './lib/verification-receipt';
+import { readShaclShapeCount } from './lib/shacl-shapes';
+import {
+  buildAtomFeed,
+  atomDate,
+  bulkFormatMediaType,
+  findLineageGroup,
+  orderLineageEditions,
+} from './lib/atom-feed';
 import { ttlLit } from './lib/turtle-escape';
 import { firstNonEmpty } from './lib/first-non-empty';
 import { normalizeBibliography } from './lib/bibliography';
@@ -102,6 +111,23 @@ function writeJson(filePath, data) {
   fs.writeFileSync(filePath, JSON.stringify(data));
 }
 
+function sha256File(filePath) {
+  return createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+}
+
+// One run id per build: the PROV activity record and every register's
+// verification receipt must name the SAME run, so the id is fixed once
+// at module load and passed around, never recomputed per artifact.
+const RUN_ID = process.env.GITHUB_RUN_ID
+  ? `${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT ?? '1'}`
+  : `local-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+
+// Verification receipts (#338) name the SHACL shape set a register is
+// held to. The vendored shapes file is shared by every register — parse
+// it once per build, not once per register.
+const SHACL_SHAPES_RELATIVE_PATH = 'data/concept-model/shapes/glossarist.shacl.ttl';
+const SHACL_SHAPE_COUNT = await readShaclShapeCount(path.join(__dirname, '..', SHACL_SHAPES_RELATIVE_PATH));
+
 async function writeDatasetRdf(register, manifest, concepts, refMaps, opts) {
   const uriBase = refMaps?.uriBase;
   if (!uriBase) throw new Error('generate-data: uriBase is required — set uriBase in site-config.yml');
@@ -152,9 +178,7 @@ async function writeDatasetRdf(register, manifest, concepts, refMaps, opts) {
 }
 
 async function writeBuildActivity(conceptCount, datasetRegisters, baseUri) {
-  const runId = process.env.GITHUB_RUN_ID
-    ? `${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT ?? '1'}`
-    : `local-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+  const runId = RUN_ID;
   const startedAt = process.env.BUILD_STARTED_AT ?? new Date(Date.now() - 60_000).toISOString();
   const endedAt = new Date().toISOString();
   const gitSha = process.env.GITHUB_SHA ?? null;
@@ -179,6 +203,108 @@ async function writeBuildActivity(conceptCount, datasetRegisters, baseUri) {
   fs.mkdirSync(activityDir, { recursive: true });
   fs.writeFileSync(path.join(activityDir, `${runId}.ttl`), ttl);
   console.log(`Emitted build activity record: data/activity/${runId}.ttl`);
+}
+
+/**
+ * Atom change feed per register (issue #340) — `data/{register}/feed.xml`.
+ *
+ * One entry per edition when the deployment models the register's edition
+ * lineage (site-config `datasetGroups` with kind `lineage`), newest first;
+ * otherwise a single honest entry for the current edition — earlier
+ * editions are never invented. Must run after every register's manifest is
+ * on disk, because an entry carries its edition's title, date and bulk
+ * formats.
+ *
+ * Identities come from configuration only: `atom:id` values from
+ * `uriBase` (the RDF identity root), human links from the deployment's own
+ * `domain` + `basePath` (see lib/concept-uri.ts buildSiteOrigin). Nothing
+ * here may hardcode a hostname.
+ */
+function writeRegisterFeeds(registry, config, refMaps, basePathPrefix) {
+  const feedStart = Date.now();
+  const buildInstant = new Date().toISOString();
+  const uriBase = refMaps.uriBase;
+  if (!uriBase) throw new Error('generate-data: uriBase is required — set uriBase in site-config.yml');
+  const siteOrigin = refMaps.siteOrigin;
+  const dataUrl = registerId => `${siteOrigin}${basePathPrefix}/data/${registerId}`;
+  const pageUrl = registerId => `${siteOrigin}${basePathPrefix}/dataset/${registerId}`;
+
+  // Each edition's manifest is read more than once (ordering lookup, then
+  // entry assembly); memoize so a lineage of N editions costs N reads.
+  const manifestsByRegister = new Map();
+  const readManifest = registerId => {
+    if (!manifestsByRegister.has(registerId)) {
+      let manifest = null;
+      try {
+        manifest = JSON.parse(fs.readFileSync(path.join(DATA, registerId, 'manifest.json'), 'utf8'));
+      } catch {
+        manifest = null;
+      }
+      manifestsByRegister.set(registerId, manifest);
+    }
+    return manifestsByRegister.get(registerId);
+  };
+
+  let entryCount = 0;
+  for (const ds of registry) {
+    const registerId = ds.id;
+    const startedAt = Date.now();
+    const manifest = readManifest(registerId) ?? {};
+    const summary = ds.summary ?? {};
+
+    const group = findLineageGroup(registerId, config.datasetGroups);
+    // Newest first — the order aggregators and readers expect.
+    const editionIds = group?.datasets?.length
+      ? orderLineageEditions(group.datasets, id => readManifest(id)?.year).reverse()
+      : [registerId];
+
+    const entries = editionIds.map(editionId => {
+      const edition = editionId === registerId ? manifest : (readManifest(editionId) ?? {});
+      const editionSummary = editionId === registerId ? summary : {};
+      const conceptCount = edition.conceptCount ?? editionSummary.conceptCount ?? 0;
+      const languages = edition.languages ?? editionSummary.languages ?? [];
+      const year = edition.year ?? editionSummary.year ?? null;
+      const title = edition.title ?? editionSummary.title ?? editionId;
+      const summaryParts = [`${conceptCount} concepts`];
+      if (languages.length) summaryParts.push(`languages: ${languages.join(', ')}`);
+      if (edition.editionStatus) summaryParts.push(edition.editionStatus);
+
+      entryCount += 1;
+      return {
+        // The edition's dataset IRI — the same identity dataset-turtle and
+        // versions.ttl use, so the feed and the RDF agree.
+        id: `${uriBase}/${editionId}/`,
+        title: year ? `${title} (${year})` : title,
+        // An edition's own lastUpdated is the only recorded change time;
+        // the build instant stands in when a manifest carries none.
+        updated: atomDate(edition.lastUpdated) ?? buildInstant,
+        link: pageUrl(editionId),
+        summary: summaryParts.join(' · '),
+        enclosures: (edition.bulkFormats ?? []).map(f => ({
+          href: `${dataUrl(editionId)}/${f.file}`,
+          type: bulkFormatMediaType(f.format),
+          ...(Number.isFinite(f.size) ? { length: f.size } : {}),
+        })),
+      };
+    });
+
+    const feed = buildAtomFeed({
+      id: `${uriBase}/data/${registerId}/feed.xml`,
+      title: manifest.title ?? summary.title ?? registerId,
+      subtitle: manifest.description || summary.description,
+      updated: buildInstant,
+      selfUrl: `${dataUrl(registerId)}/feed.xml`,
+      alternateUrl: pageUrl(registerId),
+      author: manifest.owner ?? summary.owner,
+      entries,
+    });
+    fs.writeFileSync(path.join(DATA, registerId, 'feed.xml'), feed);
+    console.log(
+      `  ${registerId}: feed.xml with ${entries.length} edition entr${entries.length === 1 ? 'y' : 'ies'} `
+      + `in ${((Date.now() - startedAt) / 1000).toFixed(1)}s`,
+    );
+  }
+  console.log(`Emitted Atom feeds: ${registry.length} register(s), ${entryCount} entries in ${((Date.now() - feedStart) / 1000).toFixed(1)}s`);
 }
 
 
@@ -1297,6 +1423,8 @@ async function processDataset(dir, register, opts) {
     relationshipCount: totalRelationships,
     conceptUrlTemplate: '{baseUrl}/concepts/{conceptId}.json',
     indexUrl: '{baseUrl}/index.json',
+    verificationUrl: '{baseUrl}/verification.json',
+    feedUrl: '{baseUrl}/feed.xml',
     contextUrl: 'https://glossarist.org/ns/context.jsonld',
     uriBase: refMaps.uriBase,
     status: 'valid',
@@ -1330,6 +1458,38 @@ async function processDataset(dir, register, opts) {
     ? bulkFormats.filter(f => opts.bulkExports.includes(f.format))
     : bulkFormats;
   writeJson(path.join(DATA, register, 'manifest.json'), manifest);
+
+  // Verification receipt (issue #338): the build's own statement about
+  // this register — counts, provenance, the PROV run id, and the sha256
+  // of the published index + manifest for reproducibility. Emitted after
+  // the manifest write so the manifest hash covers the file a reader
+  // actually gets. Own timed phase line: a silent window here is a bug.
+  const receiptStart = Date.now();
+  const receipt = buildVerificationReceipt({
+    registerId: register,
+    generatedAt: new Date().toISOString(),
+    status: manifest.status,
+    runId: RUN_ID,
+    conceptCount: concepts.length,
+    languageStats: langStats,
+    relationshipCount: Number(totalRelationships),
+    sourceRepository: opts.sourceRepo ?? null,
+    sourceRevision: null,
+    sourceRevisionReason: REVISION_NOT_RECORDED_REASON,
+    shacl: {
+      status: 'not_recorded',
+      shapeCount: SHACL_SHAPE_COUNT,
+      shapesPath: SHACL_SHAPE_COUNT === null ? undefined : SHACL_SHAPES_RELATIVE_PATH,
+      reason: SHACL_NOT_RECORDED_REASON,
+    },
+    indexSha256: sha256File(path.join(DATA, register, 'index.json')),
+    manifestSha256: sha256File(path.join(DATA, register, 'manifest.json')),
+  });
+  writeJson(path.join(DATA, register, 'verification.json'), receipt);
+  console.log(
+    `  Verification receipt: ${((Date.now() - receiptStart) / 1000).toFixed(1)}s `
+    + `(run ${receipt.runId}, ${receipt.conformance.shacl.shapeCount ?? '?'} SHACL shapes, verdict ${receipt.conformance.shacl.status})`,
+  );
 
   // Copy bibliography.yaml → bibliography.json
   // ALWAYS emit bibliography.json — empty stub `{ bibliography: [] }` when no
@@ -1976,6 +2136,10 @@ if (datasetVersions.length > 0) {
   ))).join('\n');
   fs.writeFileSync(path.join(DATA, 'versions.ttl'), versionTtl);
   console.log(`Emitted versions graph: data/versions.ttl (${datasetVersions.length} datasets)`);
+}
+
+if (registry.length > 0) {
+  writeRegisterFeeds(registry, config, refMaps, basePathPrefix);
 }
 
 function pkgVersionForVersions() {

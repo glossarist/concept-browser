@@ -261,6 +261,8 @@ dataset.failedToLoad: Échec du chargement du jeu de données
 dataset.retry: Réessayer
 dataset.backToHome: Retour à l'accueil
 dataset.download: Télécharger
+dataset.feed: Flux Atom
+dataset.feedTitle: "{title} — flux Atom"
 
 # Statistics view
 stats.title: Statistiques
@@ -695,3 +697,26 @@ studio.ask.examples: Essayez l'une de ces questions
 studio.ask.example.legal: What is legal metrology?
 studio.ask.example.measurand: Qu'est-ce qu'un mesurande ?
 studio.ask.example.refusal: What is the capital of Australia?
+
+verification.title: Vérification
+verification.absent: Aucun reçu de vérification n'a été publié pour ce jeu de données.
+verification.failed: Le reçu de vérification n'a pas pu être chargé.
+verification.retry: Réessayer
+verification.shacl: Formes SHACL
+verification.shapeCount: "{count} formes"
+verification.verdictPass: réussi
+verification.verdictFail: "{count} violations"
+verification.filesValidated: "{count} fichier(s) validé(s)"
+verification.notRecorded: non consigné
+verification.runId: Exécution du build
+verification.generatedAt: Généré
+verification.status: Statut
+verification.source: Dépôt source
+verification.revision: Révision source
+verification.concepts: Concepts
+verification.relationships: Relations
+verification.languages: Langues
+verification.terms: termes
+verification.definitions: définitions
+verification.hashes: Empreintes des artefacts
+verification.conformance: Rapport de conformité

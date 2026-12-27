@@ -9,11 +9,13 @@ import { FORMAT_LABELS } from '../config/types';
 import { langName, langLabel, sortLanguages } from '../utils/lang';
 import ConceptCard from '../components/ConceptCard.vue';
 import DatasetSeriesCard from '../components/DatasetSeriesCard.vue';
+import VerificationPanel from '../components/VerificationPanel.vue';
 import { useI18n, locale } from '../i18n';
 import { useSiteConfig } from '../config/use-site-config';
 import type { SectionNode, ConceptSummary } from '../adapters/types';
 import { collectDescendantSectionIds, findSectionNode } from '../utils/section-tree';
 import { formatSectionLabel } from '../utils/section-display';
+import { FEED_MEDIA_TYPE, feedHref, setAlternateFeedLink } from '../utils/feed-link';
 
 const props = defineProps<{ registerId: string }>();
 
@@ -93,6 +95,17 @@ const bulkDownloads = computed(() => {
 });
 
 const totalConceptCount = computed(() => adapter.value?.getConceptCount() ?? 0);
+
+// Atom change feed (issue #340): every register gets `data/{id}/feed.xml`,
+// so the link is derived from the deployment base URL — no manifest field
+// or hostname is hardcoded here.
+const feedLink = computed(() => (manifest.value ? feedHref(props.registerId) : null));
+const feedTitle = computed(() => t('dataset.feedTitle', { title: localizedTitle.value }));
+
+// Discovery: the page's own `<link rel="alternate" type="application/atom+xml">`.
+// Retracted on unmount so the next page does not inherit a stale feed link.
+watch(feedLink, href => setAlternateFeedLink(href, { title: feedTitle.value }), { immediate: true });
+onUnmounted(() => setAlternateFeedLink(null));
 
 const filter = ref('');
 const filterInput = ref<HTMLInputElement | null>(null);
@@ -361,9 +374,24 @@ function clearSection() {
     </div>
 
     <!-- Downloads -->
-    <div v-if="bulkDownloads.length" class="card p-4 mb-6">
-      <h3 class="text-xs font-semibold text-ink-400 uppercase tracking-wide mb-3">{{ t('dataset.download') }}</h3>
-      <div class="flex flex-wrap gap-2">
+    <div v-if="bulkDownloads.length || feedLink" class="card p-4 mb-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h3 class="text-xs font-semibold text-ink-400 uppercase tracking-wide">{{ t('dataset.download') }}</h3>
+        <a
+          v-if="feedLink"
+          :href="feedLink"
+          :type="FEED_MEDIA_TYPE"
+          :title="feedTitle"
+          class="inline-flex items-center gap-1.5 text-xs font-medium text-ink-500 hover:text-ink-800 transition-colors"
+          data-testid="dataset-feed-link"
+        >
+          <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M6.18 17.82a2.18 2.18 0 1 1-4.36 0 2.18 2.18 0 0 1 4.36 0zM1.82 8.91a12.4 12.4 0 0 1 12.4 12.4h-2.6A9.8 9.8 0 0 0 1.82 11.5V8.91zM1.82 3.27a18.05 18.05 0 0 1 18.05 18.05h-2.6A15.45 15.45 0 0 0 1.82 5.87V3.27z"/>
+          </svg>
+          {{ t('dataset.feed') }}
+        </a>
+      </div>
+      <div v-if="bulkDownloads.length" class="flex flex-wrap gap-2">
         <a
           v-for="dl in bulkDownloads"
           :key="dl.file"
@@ -379,6 +407,9 @@ function clearSection() {
         </a>
       </div>
     </div>
+
+    <!-- Verification receipt (issue #338): conformance, provenance, counts. -->
+    <VerificationPanel v-if="manifest" :register-id="registerId" />
 
     <!-- Loading state (initial dataset load) -->
     <div v-if="loading || (!adapter?.index && !localError)" class="space-y-4 py-4">

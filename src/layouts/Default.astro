@@ -13,6 +13,12 @@ interface Props {
   description?: string;
   conceptTerm?: string;
   conceptDefinition?: string;
+  /** Absolute-path URL of the page's Atom feed — emits the
+   *  `<link rel="alternate" type="application/atom+xml">` discovery tag
+   *  (issue #340). Omit (or leave null) for pages that have no feed.
+   *  The tag carries `data-feed-link` so `src/utils/feed-link.ts` can
+   *  update it at runtime instead of adding a duplicate. */
+  feedHref?: string;
   newsPost?: {
     title: string;
     date: string;
@@ -21,7 +27,7 @@ interface Props {
   };
 }
 
-const { title, description = '', conceptTerm, conceptDefinition, newsPost } = Astro.props;
+const { title, description = '', conceptTerm, conceptDefinition, feedHref, newsPost } = Astro.props;
 const siteConfig = await getSiteConfig();
 
 // Derive Google Fonts URL from siteConfig branding (build-time SSG).
@@ -137,6 +143,9 @@ const faviconLinks = buildFaviconLinks({
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="description" content={description} />
     <title>{title}</title>
+    {feedHref && (
+      <link rel="alternate" type="application/atom+xml" title={`${title} — Atom`} href={feedHref} data-feed-link />
+    )}
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preload" as="style" href={fontsUrl} onload="this.rel='stylesheet'">
