@@ -1161,6 +1161,106 @@ async function readShaclShapeCount(shapesPath) {
   return shapeIds.size;
 }
 
+// scripts/lib/atom-feed.ts
+var ATOM_XMLNS = "http://www.w3.org/2005/Atom";
+var ATOM_MEDIA_TYPE = "application/atom+xml";
+var BULK_FORMAT_MEDIA_TYPES = {
+  turtle: "text/turtle",
+  jsonld: "application/ld+json",
+  tbx: "application/xml",
+  jsonl: "application/x-ndjson",
+  yaml: "application/yaml",
+  csv: "text/csv"
+};
+function bulkFormatMediaType(format) {
+  return BULK_FORMAT_MEDIA_TYPES[format] ?? "application/octet-stream";
+}
+function escapeXml(text) {
+  return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+var URI_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+function isUri(value) {
+  return typeof value === "string" && URI_SCHEME.test(value.trim());
+}
+function atomDate(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return `${trimmed}T00:00:00Z`;
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(trimmed)) {
+    return /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed) ? trimmed : `${trimmed}Z`;
+  }
+  return null;
+}
+function assert(condition, message) {
+  if (!condition) throw new Error(`buildAtomFeed: ${message}`);
+}
+function buildAtomFeed(input) {
+  const { id, title, subtitle, updated, selfUrl, alternateUrl, author, entries } = input;
+  assert(isUri(id), `feed id must be a URI (got ${JSON.stringify(id)}) \u2014 derive it from uriBase/datasetUri`);
+  assert(typeof title === "string" && title.trim() !== "", "feed title is required");
+  assert(atomDate(updated) !== null, `feed updated must be an RFC 3339 timestamp (got ${JSON.stringify(updated)})`);
+  assert(isUri(selfUrl), "feed selfUrl must be an absolute URL");
+  assert(isUri(alternateUrl), "feed alternateUrl must be an absolute URL");
+  assert(Array.isArray(entries) && entries.length > 0, "at least one entry is required");
+  const lines = [];
+  lines.push('<?xml version="1.0" encoding="utf-8"?>');
+  lines.push(`<feed xmlns="${ATOM_XMLNS}">`);
+  lines.push(`  <id>${escapeXml(id)}</id>`);
+  lines.push(`  <title>${escapeXml(title)}</title>`);
+  if (subtitle) lines.push(`  <subtitle>${escapeXml(subtitle)}</subtitle>`);
+  lines.push(`  <updated>${escapeXml(updated)}</updated>`);
+  lines.push(`  <link rel="self" type="${ATOM_MEDIA_TYPE}" href="${escapeXml(selfUrl)}"/>`);
+  lines.push(`  <link rel="alternate" type="text/html" href="${escapeXml(alternateUrl)}"/>`);
+  if (author) {
+    lines.push("  <author>");
+    lines.push(`    <name>${escapeXml(author)}</name>`);
+    lines.push("  </author>");
+  }
+  for (const entry of entries) {
+    assert(isUri(entry.id), `entry id must be a URI (got ${JSON.stringify(entry.id)})`);
+    assert(typeof entry.title === "string" && entry.title.trim() !== "", `entry ${entry.id} needs a title`);
+    const entryUpdated = atomDate(entry.updated);
+    assert(entryUpdated !== null, `entry ${entry.id} updated must be an RFC 3339 timestamp`);
+    assert(isUri(entry.link), `entry ${entry.id} link must be an absolute URL`);
+    lines.push("  <entry>");
+    lines.push(`    <id>${escapeXml(entry.id)}</id>`);
+    lines.push(`    <title>${escapeXml(entry.title)}</title>`);
+    lines.push(`    <updated>${escapeXml(entryUpdated)}</updated>`);
+    lines.push(`    <link rel="alternate" type="text/html" href="${escapeXml(entry.link)}"/>`);
+    if (entry.summary) lines.push(`    <summary>${escapeXml(entry.summary)}</summary>`);
+    for (const enc of entry.enclosures ?? []) {
+      assert(isUri(enc.href), `enclosure href must be an absolute URL (got ${JSON.stringify(enc.href)})`);
+      const length = typeof enc.length === "number" && Number.isFinite(enc.length) ? ` length="${enc.length}"` : "";
+      lines.push(`    <link rel="enclosure" type="${escapeXml(enc.type)}"${length} href="${escapeXml(enc.href)}"/>`);
+    }
+    lines.push("  </entry>");
+  }
+  lines.push("</feed>");
+  return `${lines.join("\n")}
+`;
+}
+function findLineageGroup(registerId, groups) {
+  for (const group of groups ?? []) {
+    const kind = group.kind ?? (group.series ? "lineage" : "default");
+    if (kind !== "lineage") continue;
+    if (Array.isArray(group.datasets) && group.datasets.includes(registerId)) return group;
+  }
+  return null;
+}
+function orderLineageEditions(ids, yearOf) {
+  let lastKnownYear = null;
+  const anchoredYears = ids.map((id) => {
+    const year = yearOf(id) ?? null;
+    if (year != null) {
+      lastKnownYear = year;
+      return year;
+    }
+    return lastKnownYear ?? Number.NEGATIVE_INFINITY;
+  });
+  return ids.map((id, index) => ({ id, index, year: anchoredYears[index] })).sort((a, b) => a.year - b.year || a.index - b.index).map((e) => e.id);
+}
+
 // scripts/lib/first-non-empty.ts
 function firstNonEmpty(...vals) {
   for (const v of vals) {
@@ -1444,6 +1544,80 @@ async function writeBuildActivity(conceptCount, datasetRegisters, baseUri) {
   fs2.mkdirSync(activityDir, { recursive: true });
   fs2.writeFileSync(path3.join(activityDir, `${runId}.ttl`), ttl);
   console.log(`Emitted build activity record: data/activity/${runId}.ttl`);
+}
+function writeRegisterFeeds(registry2, config2, refMaps2, basePathPrefix2) {
+  const feedStart = Date.now();
+  const buildInstant = (/* @__PURE__ */ new Date()).toISOString();
+  const uriBase = refMaps2.uriBase;
+  if (!uriBase) throw new Error("generate-data: uriBase is required \u2014 set uriBase in site-config.yml");
+  const siteOrigin = refMaps2.siteOrigin;
+  const dataUrl = (registerId) => `${siteOrigin}${basePathPrefix2}/data/${registerId}`;
+  const pageUrl = (registerId) => `${siteOrigin}${basePathPrefix2}/dataset/${registerId}`;
+  const manifestsByRegister = /* @__PURE__ */ new Map();
+  const readManifest = (registerId) => {
+    if (!manifestsByRegister.has(registerId)) {
+      let manifest = null;
+      try {
+        manifest = JSON.parse(fs2.readFileSync(path3.join(DATA, registerId, "manifest.json"), "utf8"));
+      } catch {
+        manifest = null;
+      }
+      manifestsByRegister.set(registerId, manifest);
+    }
+    return manifestsByRegister.get(registerId);
+  };
+  let entryCount = 0;
+  for (const ds of registry2) {
+    const registerId = ds.id;
+    const startedAt = Date.now();
+    const manifest = readManifest(registerId) ?? {};
+    const summary = ds.summary ?? {};
+    const group = findLineageGroup(registerId, config2.datasetGroups);
+    const editionIds = group?.datasets?.length ? orderLineageEditions(group.datasets, (id) => readManifest(id)?.year).reverse() : [registerId];
+    const entries = editionIds.map((editionId) => {
+      const edition = editionId === registerId ? manifest : readManifest(editionId) ?? {};
+      const editionSummary = editionId === registerId ? summary : {};
+      const conceptCount = edition.conceptCount ?? editionSummary.conceptCount ?? 0;
+      const languages = edition.languages ?? editionSummary.languages ?? [];
+      const year = edition.year ?? editionSummary.year ?? null;
+      const title = edition.title ?? editionSummary.title ?? editionId;
+      const summaryParts = [`${conceptCount} concepts`];
+      if (languages.length) summaryParts.push(`languages: ${languages.join(", ")}`);
+      if (edition.editionStatus) summaryParts.push(edition.editionStatus);
+      entryCount += 1;
+      return {
+        // The edition's dataset IRI — the same identity dataset-turtle and
+        // versions.ttl use, so the feed and the RDF agree.
+        id: `${uriBase}/${editionId}/`,
+        title: year ? `${title} (${year})` : title,
+        // An edition's own lastUpdated is the only recorded change time;
+        // the build instant stands in when a manifest carries none.
+        updated: atomDate(edition.lastUpdated) ?? buildInstant,
+        link: pageUrl(editionId),
+        summary: summaryParts.join(" \xB7 "),
+        enclosures: (edition.bulkFormats ?? []).map((f) => ({
+          href: `${dataUrl(editionId)}/${f.file}`,
+          type: bulkFormatMediaType(f.format),
+          ...Number.isFinite(f.size) ? { length: f.size } : {}
+        }))
+      };
+    });
+    const feed = buildAtomFeed({
+      id: `${uriBase}/data/${registerId}/feed.xml`,
+      title: manifest.title ?? summary.title ?? registerId,
+      subtitle: manifest.description || summary.description,
+      updated: buildInstant,
+      selfUrl: `${dataUrl(registerId)}/feed.xml`,
+      alternateUrl: pageUrl(registerId),
+      author: manifest.owner ?? summary.owner,
+      entries
+    });
+    fs2.writeFileSync(path3.join(DATA, registerId, "feed.xml"), feed);
+    console.log(
+      `  ${registerId}: feed.xml with ${entries.length} edition entr${entries.length === 1 ? "y" : "ies"} in ${((Date.now() - startedAt) / 1e3).toFixed(1)}s`
+    );
+  }
+  console.log(`Emitted Atom feeds: ${registry2.length} register(s), ${entryCount} entries in ${((Date.now() - feedStart) / 1e3).toFixed(1)}s`);
 }
 function buildPatternIndex(datasets, registerCache2) {
   const entries = [];
@@ -2263,6 +2437,7 @@ async function processDataset(dir, register, opts) {
     conceptUrlTemplate: "{baseUrl}/concepts/{conceptId}.json",
     indexUrl: "{baseUrl}/index.json",
     verificationUrl: "{baseUrl}/verification.json",
+    feedUrl: "{baseUrl}/feed.xml",
     contextUrl: "https://glossarist.org/ns/context.jsonld",
     uriBase: refMaps.uriBase,
     status: "valid",
@@ -2875,6 +3050,9 @@ if (datasetVersions.length > 0) {
   ))).join("\n");
   fs2.writeFileSync(path3.join(DATA, "versions.ttl"), versionTtl);
   console.log(`Emitted versions graph: data/versions.ttl (${datasetVersions.length} datasets)`);
+}
+if (registry.length > 0) {
+  writeRegisterFeeds(registry, config, refMaps, basePathPrefix);
 }
 function pkgVersionForVersions() {
   return JSON.parse(fs2.readFileSync(path3.join(__dirname3, "..", "package.json"), "utf8")).version;

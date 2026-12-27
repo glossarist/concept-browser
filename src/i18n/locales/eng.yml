@@ -270,6 +270,8 @@ dataset.failedToLoad: Failed to load dataset
 dataset.retry: Retry
 dataset.backToHome: Back to home
 dataset.download: Download
+dataset.feed: Atom feed
+dataset.feedTitle: "{title} — Atom feed"
 
 # Edition diff view (ROADMAP 2.7 P1). English-only by design: the i18n
 # fallback resolves these to English in every other locale (see the

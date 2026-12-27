@@ -37,6 +37,13 @@ import { buildVersionHistoryTurtle } from './lib/version-turtle';
 import { buildBibliographyTurtle } from './lib/bibliography-turtle';
 import { buildVerificationReceipt, REVISION_NOT_RECORDED_REASON, SHACL_NOT_RECORDED_REASON } from './lib/verification-receipt';
 import { readShaclShapeCount } from './lib/shacl-shapes';
+import {
+  buildAtomFeed,
+  atomDate,
+  bulkFormatMediaType,
+  findLineageGroup,
+  orderLineageEditions,
+} from './lib/atom-feed';
 import { ttlLit } from './lib/turtle-escape';
 import { firstNonEmpty } from './lib/first-non-empty';
 import { normalizeBibliography } from './lib/bibliography';
@@ -197,6 +204,109 @@ async function writeBuildActivity(conceptCount, datasetRegisters, baseUri) {
   fs.writeFileSync(path.join(activityDir, `${runId}.ttl`), ttl);
   console.log(`Emitted build activity record: data/activity/${runId}.ttl`);
 }
+
+/**
+ * Atom change feed per register (issue #340) — `data/{register}/feed.xml`.
+ *
+ * One entry per edition when the deployment models the register's edition
+ * lineage (site-config `datasetGroups` with kind `lineage`), newest first;
+ * otherwise a single honest entry for the current edition — earlier
+ * editions are never invented. Must run after every register's manifest is
+ * on disk, because an entry carries its edition's title, date and bulk
+ * formats.
+ *
+ * Identities come from configuration only: `atom:id` values from
+ * `uriBase` (the RDF identity root), human links from the deployment's own
+ * `domain` + `basePath` (see lib/concept-uri.ts buildSiteOrigin). Nothing
+ * here may hardcode a hostname.
+ */
+function writeRegisterFeeds(registry, config, refMaps, basePathPrefix) {
+  const feedStart = Date.now();
+  const buildInstant = new Date().toISOString();
+  const uriBase = refMaps.uriBase;
+  if (!uriBase) throw new Error('generate-data: uriBase is required — set uriBase in site-config.yml');
+  const siteOrigin = refMaps.siteOrigin;
+  const dataUrl = registerId => `${siteOrigin}${basePathPrefix}/data/${registerId}`;
+  const pageUrl = registerId => `${siteOrigin}${basePathPrefix}/dataset/${registerId}`;
+
+  // Each edition's manifest is read more than once (ordering lookup, then
+  // entry assembly); memoize so a lineage of N editions costs N reads.
+  const manifestsByRegister = new Map();
+  const readManifest = registerId => {
+    if (!manifestsByRegister.has(registerId)) {
+      let manifest = null;
+      try {
+        manifest = JSON.parse(fs.readFileSync(path.join(DATA, registerId, 'manifest.json'), 'utf8'));
+      } catch {
+        manifest = null;
+      }
+      manifestsByRegister.set(registerId, manifest);
+    }
+    return manifestsByRegister.get(registerId);
+  };
+
+  let entryCount = 0;
+  for (const ds of registry) {
+    const registerId = ds.id;
+    const startedAt = Date.now();
+    const manifest = readManifest(registerId) ?? {};
+    const summary = ds.summary ?? {};
+
+    const group = findLineageGroup(registerId, config.datasetGroups);
+    // Newest first — the order aggregators and readers expect.
+    const editionIds = group?.datasets?.length
+      ? orderLineageEditions(group.datasets, id => readManifest(id)?.year).reverse()
+      : [registerId];
+
+    const entries = editionIds.map(editionId => {
+      const edition = editionId === registerId ? manifest : (readManifest(editionId) ?? {});
+      const editionSummary = editionId === registerId ? summary : {};
+      const conceptCount = edition.conceptCount ?? editionSummary.conceptCount ?? 0;
+      const languages = edition.languages ?? editionSummary.languages ?? [];
+      const year = edition.year ?? editionSummary.year ?? null;
+      const title = edition.title ?? editionSummary.title ?? editionId;
+      const summaryParts = [`${conceptCount} concepts`];
+      if (languages.length) summaryParts.push(`languages: ${languages.join(', ')}`);
+      if (edition.editionStatus) summaryParts.push(edition.editionStatus);
+
+      entryCount += 1;
+      return {
+        // The edition's dataset IRI — the same identity dataset-turtle and
+        // versions.ttl use, so the feed and the RDF agree.
+        id: `${uriBase}/${editionId}/`,
+        title: year ? `${title} (${year})` : title,
+        // An edition's own lastUpdated is the only recorded change time;
+        // the build instant stands in when a manifest carries none.
+        updated: atomDate(edition.lastUpdated) ?? buildInstant,
+        link: pageUrl(editionId),
+        summary: summaryParts.join(' · '),
+        enclosures: (edition.bulkFormats ?? []).map(f => ({
+          href: `${dataUrl(editionId)}/${f.file}`,
+          type: bulkFormatMediaType(f.format),
+          ...(Number.isFinite(f.size) ? { length: f.size } : {}),
+        })),
+      };
+    });
+
+    const feed = buildAtomFeed({
+      id: `${uriBase}/data/${registerId}/feed.xml`,
+      title: manifest.title ?? summary.title ?? registerId,
+      subtitle: manifest.description || summary.description,
+      updated: buildInstant,
+      selfUrl: `${dataUrl(registerId)}/feed.xml`,
+      alternateUrl: pageUrl(registerId),
+      author: manifest.owner ?? summary.owner,
+      entries,
+    });
+    fs.writeFileSync(path.join(DATA, registerId, 'feed.xml'), feed);
+    console.log(
+      `  ${registerId}: feed.xml with ${entries.length} edition entr${entries.length === 1 ? 'y' : 'ies'} `
+      + `in ${((Date.now() - startedAt) / 1000).toFixed(1)}s`,
+    );
+  }
+  console.log(`Emitted Atom feeds: ${registry.length} register(s), ${entryCount} entries in ${((Date.now() - feedStart) / 1000).toFixed(1)}s`);
+}
+
 
 function buildPatternIndex(datasets: Record<string, any>[], registerCache: Record<string, any>) {
   const entries: { prefix: string; datasetId: string }[] = [];
@@ -1314,6 +1424,7 @@ async function processDataset(dir, register, opts) {
     conceptUrlTemplate: '{baseUrl}/concepts/{conceptId}.json',
     indexUrl: '{baseUrl}/index.json',
     verificationUrl: '{baseUrl}/verification.json',
+    feedUrl: '{baseUrl}/feed.xml',
     contextUrl: 'https://glossarist.org/ns/context.jsonld',
     uriBase: refMaps.uriBase,
     status: 'valid',
@@ -2025,6 +2136,10 @@ if (datasetVersions.length > 0) {
   ))).join('\n');
   fs.writeFileSync(path.join(DATA, 'versions.ttl'), versionTtl);
   console.log(`Emitted versions graph: data/versions.ttl (${datasetVersions.length} datasets)`);
+}
+
+if (registry.length > 0) {
+  writeRegisterFeeds(registry, config, refMaps, basePathPrefix);
 }
 
 function pkgVersionForVersions() {

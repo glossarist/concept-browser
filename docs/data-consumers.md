@@ -80,14 +80,23 @@ For scholarly citation, use the canonical concept URI:
 Datasets change with each upstream Glossarist release. To stay
 current:
 
-1. **Watch the deployment's release feed.** Each deployment
+1. **Subscribe to the register's Atom feed.** Every register
+   publishes `/data/{register}/feed.xml` (Atom 1.0, also declared in
+   `manifest.json#feedUrl` and in the dataset page's
+   `<link rel="alternate" type="application/atom+xml">`). The feed
+   carries one entry per edition of the vocabulary when the
+   deployment models edition lineage, otherwise a single entry for
+   the current edition; each entry links the edition's dataset page
+   and lists its bulk formats as enclosures. `updated` is the build
+   time.
+2. **Watch the deployment's release feed.** Each deployment
    publishes a GitHub Releases feed (subscribe via RSS). Releases
    list added, modified, withdrawn, and renamed concepts.
-2. **Diff the index.** Pull `/data/{register}/index.json` and diff
+3. **Diff the index.** Pull `/data/{register}/index.json` and diff
    against your last-known snapshot. The index file carries an
    `etag`-style hash in `manifest.json#contentHash` for cheap
    change detection.
-3. **Re-pull only changed concepts.** The release notes list the
+4. **Re-pull only changed concepts.** The release notes list the
    changed concept IDs; fetch the per-concept `.ttl` for each.
 
 There is no push-based notification service today. If you need

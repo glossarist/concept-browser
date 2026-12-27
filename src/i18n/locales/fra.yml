@@ -261,6 +261,8 @@ dataset.failedToLoad: Échec du chargement du jeu de données
 dataset.retry: Réessayer
 dataset.backToHome: Retour à l'accueil
 dataset.download: Télécharger
+dataset.feed: Flux Atom
+dataset.feedTitle: "{title} — flux Atom"
 
 # Statistics view
 stats.title: Statistiques

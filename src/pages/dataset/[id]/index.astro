@@ -1,6 +1,7 @@
 ---
 import AppLayout from '../../../layouts/Default.astro';
 import { getCollection } from 'astro:content';
+import { feedHref } from '../../../utils/feed-link';
 
 export async function getStaticPaths() {
   const datasets = await getCollection('datasets');
@@ -11,6 +12,12 @@ export async function getStaticPaths() {
 }
 
 const { dataset } = Astro.props;
+// Atom feed discovery (issue #340): the generator emits data/{id}/feed.xml
+// for every register, at a path relative to the deployment base.
 ---
 
-<AppLayout title={`${dataset.title}`} description={dataset.description} />
+<AppLayout
+  title={`${dataset.title}`}
+  description={dataset.description}
+  feedHref={feedHref(dataset.id)}
+/>

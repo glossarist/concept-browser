@@ -59,6 +59,9 @@ export interface Manifest {
   /** `data/{register}/verification.json` — the build's own receipt
    *  (counts, provenance, run id, artifact hashes). `{baseUrl}` template. */
   verificationUrl?: string;
+  /** `data/{register}/feed.xml` — the register's Atom change feed.
+   *  `{baseUrl}` template. */
+  feedUrl?: string;
   contextUrl: string;
   uriBase: string;
   status: string;
