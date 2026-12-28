@@ -1,7 +1,7 @@
 // scripts/generate-data.ts
-import fs2 from "fs";
-import os from "os";
-import path3 from "path";
+import fs3 from "fs";
+import os2 from "os";
+import path4 from "path";
 import { Worker as WorkerThread } from "node:worker_threads";
 import { createHash as createHash2 } from "node:crypto";
 import yaml4 from "js-yaml";
@@ -131,9 +131,485 @@ function getGroups(conceptYaml) {
   return [];
 }
 
+// scripts/lib/streaming-aggregate.ts
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { CSV_COLUMNS, conceptsToCsv } from "glossarist";
+import { conceptToQuads, sortQuads, writeJsonldDirect } from "glossarist/rdf";
+var CSV_PREFIX = "\uFEFF" + CSV_COLUMNS.join(",") + "\r\n";
+function conceptCsvRows(concept, options = {}) {
+  const csv = conceptsToCsv([concept], options);
+  if (!csv.startsWith(CSV_PREFIX)) {
+    throw new Error(
+      "glossarist conceptsToCsv header changed \u2014 the streaming aggregate CSV can no longer slice per-concept rows against the shared header"
+    );
+  }
+  return csv.slice(CSV_PREFIX.length);
+}
+function compareSubjectKeys(a, b) {
+  if (a.termType !== b.termType) return a.termType.localeCompare(b.termType);
+  return a.value.localeCompare(b.value);
+}
+function conceptQuads(concept, registerId, uriBase) {
+  const quads = conceptToQuads(concept, { registerId, uriBase });
+  return sortQuads(quads);
+}
+function indentBlock(text, spaces) {
+  const pad = " ".repeat(spaces);
+  return pad + text.split("\n").join("\n" + pad);
+}
+function indentFollowingLines(text, spaces) {
+  const pad = " ".repeat(spaces);
+  return text.split("\n").join("\n" + pad);
+}
+function nodeText(node) {
+  return indentBlock(JSON.stringify(node, null, 2), 4);
+}
+var SPOOL_FLUSH_BYTES = 1 << 20;
+var READ_BUFFER_BYTES = 1 << 16;
+function readExact(fd, buffer, position, length) {
+  if (length > buffer.length) throw new Error(`spool read ${length} exceeds buffer ${buffer.length}`);
+  let filled = 0;
+  while (filled < length) {
+    const got = fs.readSync(fd, buffer, filled, length - filled, position + filled);
+    if (got <= 0) throw new Error(`spool truncated at offset ${position + filled}`);
+    filled += got;
+  }
+  return buffer.subarray(0, length);
+}
+var CursorHeap = class {
+  items = [];
+  get size() {
+    return this.items.length;
+  }
+  push(cursor) {
+    const items = this.items;
+    items.push(cursor);
+    let i = items.length - 1;
+    while (i > 0) {
+      const parent = i - 1 >> 1;
+      if (compareSubjectKeys(items[parent].key, items[i].key) <= 0) break;
+      const tmp = items[parent];
+      items[parent] = items[i];
+      items[i] = tmp;
+      i = parent;
+    }
+  }
+  pop() {
+    const items = this.items;
+    if (items.length === 0) return void 0;
+    const top = items[0];
+    const last = items.pop();
+    if (items.length > 0) {
+      items[0] = last;
+      let i = 0;
+      for (; ; ) {
+        const left = i * 2 + 1;
+        const right = left + 1;
+        let smallest = i;
+        if (left < items.length && compareSubjectKeys(items[left].key, items[smallest].key) < 0) smallest = left;
+        if (right < items.length && compareSubjectKeys(items[right].key, items[smallest].key) < 0) smallest = right;
+        if (smallest === i) break;
+        const tmp = items[smallest];
+        items[smallest] = items[i];
+        items[i] = tmp;
+        i = smallest;
+      }
+    }
+    return top;
+  }
+};
+var BufferedFileWriter = class {
+  fd;
+  chunks = [];
+  pending = 0;
+  bytes = 0;
+  constructor(filePath) {
+    this.fd = fs.openSync(filePath, "w");
+  }
+  write(chunk) {
+    const buf = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
+    if (buf.length === 0) return;
+    this.chunks.push(buf);
+    this.pending += buf.length;
+    this.bytes += buf.length;
+    if (this.pending >= SPOOL_FLUSH_BYTES) this.flush();
+  }
+  flush() {
+    if (this.pending === 0) return;
+    const data = Buffer.concat(this.chunks, this.pending);
+    let written = 0;
+    while (written < data.length) {
+      written += fs.writeSync(this.fd, data, written, data.length - written);
+    }
+    this.chunks = [];
+    this.pending = 0;
+  }
+  end() {
+    this.flush();
+    fs.closeSync(this.fd);
+  }
+  abort() {
+    try {
+      fs.closeSync(this.fd);
+    } catch {
+    }
+  }
+};
+var StreamingAggregate = class {
+  opts;
+  csvTmp;
+  jsonldTmp;
+  spoolPath;
+  csvFd;
+  csvBytes;
+  spoolFd;
+  spoolPending;
+  spoolPendingBytes;
+  spoolEnd;
+  runs;
+  concepts;
+  nodes;
+  sharedNodes;
+  context;
+  contextText;
+  jsonldBytes;
+  done;
+  exitHook;
+  constructor(options) {
+    if (!options?.registerId) throw new Error("StreamingAggregate requires options.registerId");
+    if (!options?.uriBase) {
+      throw new Error("StreamingAggregate requires options.uriBase \u2014 the deployment canonical URI root is never defaulted");
+    }
+    this.opts = options;
+    this.csvTmp = `${options.csvPath}.partial`;
+    this.jsonldTmp = `${options.jsonldPath}.partial`;
+    fs.mkdirSync(path.dirname(options.csvPath), { recursive: true });
+    fs.mkdirSync(path.dirname(options.jsonldPath), { recursive: true });
+    this.csvFd = fs.openSync(this.csvTmp, "w");
+    fs.writeSync(this.csvFd, CSV_PREFIX);
+    this.csvBytes = Buffer.byteLength(CSV_PREFIX);
+    const spoolDir = options.spoolDir ?? os.tmpdir();
+    fs.mkdirSync(spoolDir, { recursive: true });
+    const token = `${process.pid}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    this.spoolPath = path.join(spoolDir, `gcb-aggregate-${options.registerId}-${token}.spool`);
+    this.spoolFd = fs.openSync(this.spoolPath, "w+");
+    this.spoolPending = [];
+    this.spoolPendingBytes = 0;
+    this.spoolEnd = 0;
+    this.runs = [];
+    this.concepts = 0;
+    this.nodes = 0;
+    this.sharedNodes = 0;
+    this.context = null;
+    this.contextText = null;
+    this.jsonldBytes = 0;
+    this.done = false;
+    this.exitHook = () => this.dispose();
+    process.once("exit", this.exitHook);
+  }
+  /**
+   * Stream one concept's aggregate contribution to disk. Call in the
+   * same order the register's concepts are listed: CSV rows follow it.
+   */
+  addConcept(concept, sourceFile) {
+    if (this.done) throw new Error("StreamingAggregate: addConcept after finish()");
+    this.concepts += 1;
+    const rows = conceptCsvRows(concept, {
+      languageOrder: this.opts.languageOrder,
+      uriBase: this.opts.uriBase,
+      registerId: this.opts.registerId,
+      conceptUriPrefix: this.opts.conceptUriPrefix
+    });
+    if (rows.length > 0) {
+      fs.writeSync(this.csvFd, rows);
+      this.csvBytes += Buffer.byteLength(rows);
+    }
+    const quads = conceptQuads(concept, this.opts.registerId, this.opts.uriBase);
+    if (quads.length === 0) return;
+    const doc = JSON.parse(writeJsonldDirect(quads));
+    const context = doc["@context"];
+    const contextText = JSON.stringify(context);
+    if (this.context === null) {
+      this.context = context;
+      this.contextText = contextText;
+    } else if (contextText !== this.contextText) {
+      throw new Error("StreamingAggregate: JSON-LD context differs between concepts");
+    }
+    let nodeList;
+    if (Array.isArray(doc["@graph"])) {
+      nodeList = doc["@graph"];
+    } else {
+      const { "@context": _ctx, ...rest } = doc;
+      nodeList = Object.keys(rest).length > 0 ? [rest] : [];
+    }
+    const subjects = [];
+    let prevType = "";
+    let prevValue = "";
+    for (const q of quads) {
+      const s = q.subject;
+      if (subjects.length === 0 || s.termType !== prevType || s.value !== prevValue) {
+        subjects.push({ termType: s.termType, value: s.value });
+        prevType = s.termType;
+        prevValue = s.value;
+      }
+    }
+    if (subjects.length !== nodeList.length) {
+      throw new Error(
+        `StreamingAggregate: ${subjects.length} subjects but ${nodeList.length} JSON-LD nodes for ${concept.termid ?? concept.id}`
+      );
+    }
+    const runStart = this.spoolEnd;
+    for (let i = 0; i < nodeList.length; i++) {
+      this.appendNode(subjects[i], nodeText(nodeList[i]), sourceFile);
+    }
+    if (nodeList.length > 0) this.runs.push({ start: runStart, end: this.spoolEnd });
+  }
+  /**
+   * Write the merged JSON-LD document, rename both aggregate files into
+   * place, and release the spool. Returns the run summary.
+   */
+  finish() {
+    if (this.done) throw new Error("StreamingAggregate: finish() called twice");
+    this.detachExitHook();
+    const csvFd = this.csvFd;
+    this.csvFd = null;
+    fs.closeSync(csvFd);
+    this.flushSpool();
+    const writer = new BufferedFileWriter(this.jsonldTmp);
+    try {
+      if (this.nodes === 0) {
+        const ctx = this.context ?? JSON.parse(writeJsonldDirect([]))["@context"];
+        writer.write(JSON.stringify({ "@context": ctx }, null, 2));
+      } else if (this.nodes === 1) {
+        const single = this.readOnlyNode();
+        writer.write(JSON.stringify({ "@context": this.context, ...single }, null, 2));
+      } else {
+        this.writeGraph(writer);
+      }
+      writer.end();
+    } catch (e) {
+      writer.abort();
+      throw e;
+    }
+    this.jsonldBytes = writer.bytes;
+    fs.renameSync(this.csvTmp, this.opts.csvPath);
+    fs.renameSync(this.jsonldTmp, this.opts.jsonldPath);
+    this.releaseSpool();
+    this.done = true;
+    return {
+      concepts: this.concepts,
+      nodes: this.nodes,
+      sharedNodes: this.sharedNodes,
+      csvBytes: this.csvBytes,
+      jsonldBytes: this.jsonldBytes
+    };
+  }
+  /** Remove partial outputs and the spool; safe to call after finish() or twice. */
+  dispose() {
+    this.detachExitHook();
+    if (this.done) return;
+    this.done = true;
+    if (this.csvFd !== null) {
+      try {
+        fs.closeSync(this.csvFd);
+      } catch {
+      }
+      this.csvFd = null;
+    }
+    try {
+      fs.unlinkSync(this.csvTmp);
+    } catch {
+    }
+    try {
+      fs.unlinkSync(this.jsonldTmp);
+    } catch {
+    }
+    this.releaseSpool();
+  }
+  // ── internals ──────────────────────────────────────────────────────────
+  detachExitHook() {
+    if (this.exitHook) {
+      process.removeListener("exit", this.exitHook);
+      this.exitHook = null;
+    }
+  }
+  releaseSpool() {
+    if (this.spoolFd !== null) {
+      try {
+        fs.closeSync(this.spoolFd);
+      } catch {
+      }
+      this.spoolFd = null;
+    }
+    try {
+      fs.unlinkSync(this.spoolPath);
+    } catch {
+    }
+  }
+  appendNode(key, text, file) {
+    const nodeBuf = Buffer.from(text, "utf8");
+    const header = Buffer.from(JSON.stringify({
+      t: key.termType === "BlankNode" ? 1 : 0,
+      v: key.value,
+      n: nodeBuf.length,
+      f: file
+    }), "utf8");
+    const len = Buffer.allocUnsafe(4);
+    len.writeUInt32LE(header.length, 0);
+    this.appendSpool(len);
+    this.appendSpool(header);
+    this.appendSpool(nodeBuf);
+    this.spoolEnd += 4 + header.length + nodeBuf.length;
+    this.nodes += 1;
+  }
+  appendSpool(buf) {
+    this.spoolPending.push(buf);
+    this.spoolPendingBytes += buf.length;
+    if (this.spoolPendingBytes >= SPOOL_FLUSH_BYTES) this.flushSpool();
+  }
+  flushSpool() {
+    if (this.spoolPendingBytes === 0) return;
+    const data = Buffer.concat(this.spoolPending, this.spoolPendingBytes);
+    let written = 0;
+    while (written < data.length) {
+      written += fs.writeSync(this.spoolFd, data, written, data.length - written);
+    }
+    this.spoolPending = [];
+    this.spoolPendingBytes = 0;
+  }
+  /** Parse the record header at `position`; null when the run is exhausted. */
+  readNodeHeader(position, end, scratch) {
+    if (position >= end) return null;
+    if (end - position < 4) throw new Error(`StreamingAggregate: spool record truncated at ${position}`);
+    readExact(this.spoolFd, scratch, position, 4);
+    const headerLen = scratch.readUInt32LE(0);
+    if (headerLen === 0 || headerLen > 1 << 20) {
+      throw new Error(`StreamingAggregate: corrupt spool record header at ${position}`);
+    }
+    readExact(this.spoolFd, scratch, position + 4, headerLen);
+    const header = JSON.parse(scratch.subarray(0, headerLen).toString("utf8"));
+    const nodeStart = position + 4 + headerLen;
+    return {
+      pos: position,
+      end,
+      key: { termType: header.t === 1 ? "BlankNode" : "NamedNode", value: header.v },
+      nodeStart,
+      nodeLen: header.n,
+      file: header.f,
+      nextPos: nodeStart + header.n
+    };
+  }
+  readNodeText(cursor, scratch) {
+    let buf = scratch;
+    if (cursor.nodeLen > buf.length) buf = Buffer.allocUnsafe(cursor.nodeLen);
+    readExact(this.spoolFd, buf, cursor.nodeStart, cursor.nodeLen);
+    return buf.subarray(0, cursor.nodeLen).toString("utf8");
+  }
+  readOnlyNode() {
+    if (this.runs.length !== 1) throw new Error("StreamingAggregate: single-node document spans multiple runs");
+    const scratch = Buffer.allocUnsafe(READ_BUFFER_BYTES);
+    const cursor = this.readNodeHeader(this.runs[0].start, this.runs[0].end, scratch);
+    if (!cursor) throw new Error("StreamingAggregate: single-node document has no record");
+    return JSON.parse(this.readNodeText(cursor, scratch));
+  }
+  writeGraph(writer) {
+    const ctx = this.context;
+    writer.write('{\n  "@context": ');
+    writer.write(indentFollowingLines(JSON.stringify(ctx, null, 2), 2));
+    writer.write(',\n  "@graph": [\n');
+    const scratch = Buffer.allocUnsafe(READ_BUFFER_BYTES);
+    const heap = new CursorHeap();
+    for (const run of this.runs) {
+      const cursor = this.readNodeHeader(run.start, run.end, scratch);
+      if (cursor) heap.push(cursor);
+    }
+    let pending = [];
+    let pendingKey = null;
+    let first = true;
+    const emit = (text) => {
+      if (!first) writer.write(",\n");
+      first = false;
+      writer.write(text);
+    };
+    const flushPending = () => {
+      if (pending.length === 0) return;
+      if (pending.length === 1) {
+        emit(this.readNodeText(pending[0], scratch));
+      } else {
+        emit(this.rebuildSharedNode(pending));
+        this.sharedNodes += 1;
+      }
+      pending = [];
+      pendingKey = null;
+    };
+    for (; ; ) {
+      const cursor = heap.pop();
+      if (!cursor) break;
+      const fragment = {
+        key: cursor.key,
+        nodeStart: cursor.nodeStart,
+        nodeLen: cursor.nodeLen,
+        file: cursor.file
+      };
+      if (pendingKey !== null && compareSubjectKeys(fragment.key, pendingKey) === 0) {
+        pending.push(fragment);
+      } else {
+        flushPending();
+        pendingKey = fragment.key;
+        pending.push(fragment);
+      }
+      const next = this.readNodeHeader(cursor.nextPos, cursor.end, scratch);
+      if (next) heap.push(next);
+    }
+    flushPending();
+    writer.write("\n  ]\n}");
+  }
+  /**
+   * A subject that more than one concept emits quads for: re-parse the
+   * emitting concepts, pool the quads on that subject and run them
+   * through writeJsonldDirect again — the same node text the global
+   * writer produces.
+   */
+  rebuildSharedNode(fragments) {
+    const key = fragments[0].key;
+    const reload = this.opts.reloadConcept;
+    if (!reload) {
+      throw new Error(
+        `StreamingAggregate: subject ${key.value} is emitted by ${fragments.length} concepts and no reloadConcept() resolver was provided to rebuild it`
+      );
+    }
+    const quads = [];
+    const files = new Set(fragments.map((f) => f.file));
+    for (const file of files) {
+      const concept = reload(file);
+      if (!concept) {
+        throw new Error(`StreamingAggregate: could not reload ${file} to rebuild shared subject ${key.value}`);
+      }
+      for (const q of conceptToQuads(concept, { registerId: this.opts.registerId, uriBase: this.opts.uriBase })) {
+        if (q.subject.termType === key.termType && q.subject.value === key.value) quads.push(q);
+      }
+    }
+    const doc = JSON.parse(writeJsonldDirect(sortQuads(quads)));
+    if (Array.isArray(doc["@graph"])) {
+      const nodes = doc["@graph"];
+      if (nodes.length !== 1) {
+        throw new Error(`StreamingAggregate: shared subject ${key.value} rebuilt into ${nodes.length} nodes`);
+      }
+      return nodeText(nodes[0]);
+    }
+    const { "@context": _ctx, ...node } = doc;
+    if (Object.keys(node).length === 0) {
+      throw new Error(`StreamingAggregate: shared subject ${key.value} rebuilt into an empty node`);
+    }
+    return nodeText(node);
+  }
+};
+
 // scripts/lib/build/non-verbal-consumer.ts
 import { readFile, writeFile, mkdir, readdir, stat } from "node:fs/promises";
-import path from "node:path";
+import path2 from "node:path";
 import yaml2 from "js-yaml";
 var KIND_META = {
   figure: { dir: "figures", type: "Figure" },
@@ -214,7 +690,7 @@ function yamlSourceToJsonLd(s) {
 }
 async function readEntitiesForKind(sourceDir, kind) {
   const meta = KIND_META[kind];
-  const dir = path.join(sourceDir, meta.dir);
+  const dir = path2.join(sourceDir, meta.dir);
   let files;
   try {
     files = await readdir(dir);
@@ -223,11 +699,11 @@ async function readEntitiesForKind(sourceDir, kind) {
   }
   const out = [];
   for (const file of files) {
-    const full = path.join(dir, file);
+    const full = path2.join(dir, file);
     const st = await stat(full);
     if (!st.isFile()) continue;
-    const ext = path.extname(file).toLowerCase();
-    const id = path.basename(file, ext);
+    const ext = path2.extname(file).toLowerCase();
+    const id = path2.basename(file, ext);
     if (ext === ".json") {
       try {
         const doc = JSON.parse(await readFile(full, "utf8"));
@@ -258,7 +734,7 @@ async function consumeDatasetEntities(sourceRoot, destRoot) {
     const meta = KIND_META[kind];
     const entities = await readEntitiesForKind(sourceRoot, kind);
     if (entities.length === 0) continue;
-    const outDir = path.join(destRoot, meta.dir);
+    const outDir = path2.join(destRoot, meta.dir);
     await mkdir(outDir, { recursive: true });
     const index = {};
     for (const { id, doc } of entities) {
@@ -266,7 +742,7 @@ async function consumeDatasetEntities(sourceRoot, destRoot) {
       if (docId !== id) {
         warnings.push(`${meta.dir}/${id}: gl:id (${docId}) does not match filename`);
       }
-      const dest = path.join(outDir, `${id}.json`);
+      const dest = path2.join(outDir, `${id}.json`);
       await writeFile(dest, JSON.stringify(doc, null, 2));
       index[id] = `${meta.dir}/${id}.json`;
       if (!doc[`gl:${kind === "figure" ? "altText" : ""}`] && kind === "figure") {
@@ -276,7 +752,7 @@ async function consumeDatasetEntities(sourceRoot, destRoot) {
         warnings.push(`${meta.dir}/${id}: missing gl:caption`);
       }
     }
-    const indexDest = path.join(destRoot, `${meta.dir}-index.json`);
+    const indexDest = path2.join(destRoot, `${meta.dir}-index.json`);
     await writeFile(indexDest, JSON.stringify(index, null, 2));
     counts2[meta.dir] = entities.length;
   }
@@ -291,7 +767,7 @@ async function consumeDatasetEntities(sourceRoot, destRoot) {
 // scripts/lib/build/image-assets.ts
 import { createHash } from "node:crypto";
 import { readFile as readFile2, writeFile as writeFile2, mkdir as mkdir2, readdir as readdir2, stat as stat2, copyFile } from "node:fs/promises";
-import path2 from "node:path";
+import path3 from "node:path";
 var SUPPORTED_FORMATS = /* @__PURE__ */ new Set(["svg", "png", "jpg", "jpeg", "gif", "webp", "avif"]);
 var MAGIC_BYTES = {
   png: [137, 80, 78, 71, 13, 10, 26, 10],
@@ -354,7 +830,7 @@ function sha256(buf) {
 async function copyImageAssets(srcDir, destDir) {
   await mkdir2(destDir, { recursive: true });
   const entries = await readdir2(srcDir, { withFileTypes: true });
-  const upstreamManifestPath = path2.join(srcDir, "manifest.json");
+  const upstreamManifestPath = path3.join(srcDir, "manifest.json");
   let upstream = null;
   try {
     const st = await stat2(upstreamManifestPath);
@@ -374,13 +850,13 @@ async function copyImageAssets(srcDir, destDir) {
       skipped.push(entry.name);
       continue;
     }
-    const ext = path2.extname(safeName).slice(1);
+    const ext = path3.extname(safeName).slice(1);
     if (!ext || !SUPPORTED_FORMATS.has(ext)) {
       skipped.push(entry.name);
       continue;
     }
-    const src = path2.join(srcDir, entry.name);
-    const dest = path2.join(destDir, safeName);
+    const src = path3.join(srcDir, entry.name);
+    const dest = path3.join(destDir, safeName);
     const buf = await readFile2(src);
     const format = detectFormat(buf, ext);
     if (!format) {
@@ -406,7 +882,7 @@ async function copyImageAssets(srcDir, destDir) {
   }
   await mkdir2(destDir, { recursive: true });
   await writeFile2(
-    path2.join(destDir, "..", "images-manifest.json"),
+    path3.join(destDir, "..", "images-manifest.json"),
     JSON.stringify(manifest, null, 2)
   );
   return { count, manifest, skipped };
@@ -553,7 +1029,7 @@ var UriRouter = class _UriRouter {
 };
 
 // scripts/lib/harmonize-concept.ts
-import fs from "fs";
+import fs2 from "fs";
 import yaml3 from "js-yaml";
 var LEGACY_MULTIPLICITY_MAP = {
   compulsory: { presence: "required", count: "exactly_one" },
@@ -570,7 +1046,7 @@ function splitMultiplicity(multiplicity) {
   return multiplicity in LEGACY_MULTIPLICITY_MAP ? LEGACY_MULTIPLICITY_MAP[multiplicity] : { presence: "required", count: "exactly_one" };
 }
 function loadConceptFile(filePath) {
-  const content = fs.readFileSync(filePath, "utf8");
+  const content = fs2.readFileSync(filePath, "utf8");
   const docs = yaml3.loadAll(content, null, { schema: yaml3.DEFAULT_SCHEMA });
   if (docs.length === 1 && docs[0].termid !== void 0) {
     return docs[0];
@@ -630,7 +1106,7 @@ function loadConceptFile(filePath) {
   return docs[0];
 }
 function readYaml(filePath) {
-  return yaml3.load(fs.readFileSync(filePath, "utf8"));
+  return yaml3.load(fs2.readFileSync(filePath, "utf8"));
 }
 function stripHtml(s) {
   return s.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
@@ -788,15 +1264,15 @@ function buildTree(entries, idSet, sections) {
 function repairCycles(parentOf) {
   for (const start of [...parentOf.keys()].sort(byId)) {
     if (!parentOf.has(start)) continue;
-    const path4 = /* @__PURE__ */ new Set([start]);
+    const path5 = /* @__PURE__ */ new Set([start]);
     let current = start;
     while (parentOf.has(current)) {
       current = parentOf.get(current);
-      if (path4.has(current)) {
+      if (path5.has(current)) {
         parentOf.delete(start);
         break;
       }
-      path4.add(current);
+      path5.add(current);
     }
   }
 }
@@ -888,9 +1364,9 @@ function buildClauseTree(entries) {
   const stems = /* @__PURE__ */ new Set();
   const membersOf = /* @__PURE__ */ new Map();
   for (const entry of entries) {
-    const path4 = clauseStems(entry.id);
-    if (!path4) continue;
-    path4.forEach((s) => stems.add(s));
+    const path5 = clauseStems(entry.id);
+    if (!path5) continue;
+    path5.forEach((s) => stems.add(s));
     const list = membersOf.get(entry.id) ?? [];
     list.push(entry.id);
     membersOf.set(entry.id, list);
@@ -1447,12 +1923,12 @@ function refsToJsonLd(refs, refMaps2) {
 }
 
 // scripts/generate-data.ts
-var __dirname3 = path3.dirname(new URL(import.meta.url).pathname);
+var __dirname3 = path4.dirname(new URL(import.meta.url).pathname);
 var ROOT = process.cwd();
-var PUBLIC = path3.join(ROOT, "public");
-var DATA = path3.join(PUBLIC, "data");
+var PUBLIC = path4.join(ROOT, "public");
+var DATA = path4.join(PUBLIC, "data");
 function datasetDir(ds) {
-  return ds.localPath ? path3.resolve(ROOT, ds.localPath) : path3.join(ROOT, ".datasets", ds.id);
+  return ds.localPath ? path4.resolve(ROOT, ds.localPath) : path4.join(ROOT, ".datasets", ds.id);
 }
 var DS_PALETTE = [
   "#3366ff",
@@ -1467,15 +1943,15 @@ var DS_PALETTE = [
   "#65a30d"
 ];
 function writeJson(filePath, data) {
-  fs2.mkdirSync(path3.dirname(filePath), { recursive: true });
-  fs2.writeFileSync(filePath, JSON.stringify(data));
+  fs3.mkdirSync(path4.dirname(filePath), { recursive: true });
+  fs3.writeFileSync(filePath, JSON.stringify(data));
 }
 function sha256File(filePath) {
-  return createHash2("sha256").update(fs2.readFileSync(filePath)).digest("hex");
+  return createHash2("sha256").update(fs3.readFileSync(filePath)).digest("hex");
 }
 var RUN_ID = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT ?? "1"}` : `local-${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}`;
 var SHACL_SHAPES_RELATIVE_PATH = "data/concept-model/shapes/glossarist.shacl.ttl";
-var SHACL_SHAPE_COUNT = await readShaclShapeCount(path3.join(__dirname3, "..", SHACL_SHAPES_RELATIVE_PATH));
+var SHACL_SHAPE_COUNT = await readShaclShapeCount(path4.join(__dirname3, "..", SHACL_SHAPES_RELATIVE_PATH));
 async function writeDatasetRdf(register, manifest, concepts, refMaps2, opts) {
   const uriBase = refMaps2?.uriBase;
   if (!uriBase) throw new Error("generate-data: uriBase is required \u2014 set uriBase in site-config.yml");
@@ -1517,7 +1993,7 @@ async function writeDatasetRdf(register, manifest, concepts, refMaps2, opts) {
     publisherIri: manifest.publisher,
     contactIri: manifest.contactPoint
   });
-  fs2.writeFileSync(path3.join(DATA, register, `${register}.ttl`), ttl);
+  fs3.writeFileSync(path4.join(DATA, register, `${register}.ttl`), ttl);
 }
 async function writeBuildActivity(conceptCount, datasetRegisters, baseUri) {
   const runId = RUN_ID;
@@ -1525,7 +2001,7 @@ async function writeBuildActivity(conceptCount, datasetRegisters, baseUri) {
   const endedAt = (/* @__PURE__ */ new Date()).toISOString();
   const gitSha = process.env.GITHUB_SHA ?? null;
   const gitBranch = process.env.GITHUB_REF_NAME ?? null;
-  const pkgVersion = JSON.parse(fs2.readFileSync(path3.join(__dirname3, "..", "package.json"), "utf8")).version;
+  const pkgVersion = JSON.parse(fs3.readFileSync(path4.join(__dirname3, "..", "package.json"), "utf8")).version;
   const agentIri = process.env.CI_BOT_AGENT_IRI ?? null;
   const ttl = await buildActivityTurtle({
     runId,
@@ -1540,9 +2016,9 @@ async function writeBuildActivity(conceptCount, datasetRegisters, baseUri) {
     associatedAgentIri: agentIri,
     baseUri
   });
-  const activityDir = path3.join(DATA, "activity");
-  fs2.mkdirSync(activityDir, { recursive: true });
-  fs2.writeFileSync(path3.join(activityDir, `${runId}.ttl`), ttl);
+  const activityDir = path4.join(DATA, "activity");
+  fs3.mkdirSync(activityDir, { recursive: true });
+  fs3.writeFileSync(path4.join(activityDir, `${runId}.ttl`), ttl);
   console.log(`Emitted build activity record: data/activity/${runId}.ttl`);
 }
 function writeRegisterFeeds(registry2, config2, refMaps2, basePathPrefix2) {
@@ -1558,7 +2034,7 @@ function writeRegisterFeeds(registry2, config2, refMaps2, basePathPrefix2) {
     if (!manifestsByRegister.has(registerId)) {
       let manifest = null;
       try {
-        manifest = JSON.parse(fs2.readFileSync(path3.join(DATA, registerId, "manifest.json"), "utf8"));
+        manifest = JSON.parse(fs3.readFileSync(path4.join(DATA, registerId, "manifest.json"), "utf8"));
       } catch {
         manifest = null;
       }
@@ -1612,7 +2088,7 @@ function writeRegisterFeeds(registry2, config2, refMaps2, basePathPrefix2) {
       author: manifest.owner ?? summary.owner,
       entries
     });
-    fs2.writeFileSync(path3.join(DATA, registerId, "feed.xml"), feed);
+    fs3.writeFileSync(path4.join(DATA, registerId, "feed.xml"), feed);
     console.log(
       `  ${registerId}: feed.xml with ${entries.length} edition entr${entries.length === 1 ? "y" : "ies"} in ${((Date.now() - startedAt) / 1e3).toFixed(1)}s`
     );
@@ -1954,18 +2430,19 @@ function getPrimaryDesignation(conceptYaml) {
   }
   return descs;
 }
-async function inlineEmission(job, register, uriBase) {
+async function inlineEmission(job, sourceText, register, uriBase) {
   try {
-    const outputs = await emitOutputSet([job.conceptInstance], {
+    const conceptInstance = parseConceptYaml(sourceText, job.termid);
+    const outputs = await emitOutputSet([conceptInstance], {
       registerId: register,
       uriBase,
       formats: ["jsonld"]
     });
     return {
       termid: job.termid,
-      ttl: conceptToTurtle(job.conceptInstance, { uriBase, registerId: register }),
+      ttl: conceptToTurtle(conceptInstance, { uriBase, registerId: register }),
       jsonld: outputs.jsonld,
-      tbx: conceptsToTbx([job.conceptInstance], { registerId: register }) || null
+      tbx: conceptsToTbx([conceptInstance], { registerId: register }) || null
     };
   } catch (e) {
     return { termid: job.termid, error: String(e && e.message || e) };
@@ -1974,8 +2451,8 @@ async function inlineEmission(job, register, uriBase) {
 function createEmissionPool(register, uriBase) {
   const configured = Number(process.env.GCB_WORKERS);
   if (Number.isFinite(configured) && configured <= 0) return null;
-  const size = Number.isFinite(configured) ? configured : Math.max(1, Math.min(4, (os.availableParallelism ? os.availableParallelism() : os.cpus().length) - 1));
-  const workerPath = path3.join(__dirname3, "lib", "workers", "emit-concept-worker.mjs");
+  const size = Number.isFinite(configured) ? configured : Math.max(1, Math.min(4, (os2.availableParallelism ? os2.availableParallelism() : os2.cpus().length) - 1));
+  const workerPath = path4.join(__dirname3, "lib", "workers", "emit-concept-worker.mjs");
   let pool;
   try {
     pool = Array.from({ length: size }, () => new WorkerThread(workerPath, { workerData: { registerId: register, uriBase } }));
@@ -2028,25 +2505,24 @@ function createEmissionPool(register, uriBase) {
   };
 }
 async function processDataset(dir, register, opts) {
-  const files = fs2.readdirSync(dir).filter((f) => f.endsWith(".yaml")).sort((a, b) => naturalSort2(a.replace(".yaml", ""), b.replace(".yaml", "")));
+  const files = fs3.readdirSync(dir).filter((f) => f.endsWith(".yaml")).sort((a, b) => naturalSort2(a.replace(".yaml", ""), b.replace(".yaml", "")));
   console.log(`Processing ${register}: ${files.length} files`);
-  const conceptsDir = path3.join(DATA, register, "concepts");
-  fs2.mkdirSync(conceptsDir, { recursive: true });
+  const conceptsDir = path4.join(DATA, register, "concepts");
+  fs3.mkdirSync(conceptsDir, { recursive: true });
   const EMISSION_CACHE_VERSION = 2;
   const EMISSION_EXTENSIONS = ["json", "ttl", "jsonld", "tbx", "yaml"];
-  const cacheDir = path3.join(ROOT, ".gcb-cache");
-  const cachePath = path3.join(cacheDir, `${register}.json`);
+  const cacheDir = path4.join(ROOT, ".gcb-cache");
+  const cachePath = path4.join(cacheDir, `${register}.json`);
   const emissionCache = {
     version: EMISSION_CACHE_VERSION,
     files: {}
   };
   try {
-    const loaded = JSON.parse(fs2.readFileSync(cachePath, "utf8"));
+    const loaded = JSON.parse(fs3.readFileSync(cachePath, "utf8"));
     if (loaded?.version === EMISSION_CACHE_VERSION && loaded.files) emissionCache.files = loaded.files;
   } catch {
   }
   const concepts = [];
-  const conceptInstances = [];
   const langTermCounts = {};
   const langDefCounts = {};
   const availableFormats = ["ttl", "jsonld", "yaml", "tbx", "csv"];
@@ -2055,7 +2531,7 @@ async function processDataset(dir, register, opts) {
   const designationLookup = /* @__PURE__ */ new Map();
   for (const file of files) {
     try {
-      const conceptYaml = loadConceptFile(path3.join(dir, file));
+      const conceptYaml = loadConceptFile(path4.join(dir, file));
       if (!conceptYaml?.termid) continue;
       const termid = String(conceptYaml.termid);
       for (const lang of Object.keys(conceptYaml)) {
@@ -2169,12 +2645,28 @@ async function processDataset(dir, register, opts) {
   const curationEntries = [];
   const unparseableFiles = [];
   const navigationEntries = [];
+  const aggregate = new StreamingAggregate({
+    registerId: register,
+    uriBase: refMaps.uriBase,
+    languageOrder: opts.languageOrder || opts.languages,
+    conceptUriPrefix: buildConceptUriPrefix(refMaps.siteOrigin, register),
+    csvPath: path4.join(DATA, register, `${register}.csv`),
+    jsonldPath: path4.join(DATA, register, `${register}.jsonld`),
+    reloadConcept: (file) => {
+      try {
+        return parseConceptYaml(fs3.readFileSync(path4.join(dir, file), "utf8"), file);
+      } catch {
+        return null;
+      }
+    }
+  });
+  let aggregateFeedMs = 0;
   for (let i = 0; i < files.length; i++) {
     const file = files[i];
     if (i > 0 && i % 250 === 0) console.log(`  ${i}/${files.length} concepts`);
     try {
-      const filePath = path3.join(dir, file);
-      const sourceText = fs2.readFileSync(filePath, "utf8");
+      const filePath = path4.join(dir, file);
+      const sourceText = fs3.readFileSync(filePath, "utf8");
       const sourceHash = createHash2("sha256").update(sourceText).digest("hex");
       const conceptYaml = loadConceptFile(filePath);
       if (!conceptYaml || !conceptYaml.termid) {
@@ -2183,7 +2675,7 @@ async function processDataset(dir, register, opts) {
       }
       const termid = String(conceptYaml.termid);
       const cached = emissionCache.files[file];
-      const unchanged = cached?.hash === sourceHash && EMISSION_EXTENSIONS.every((ext) => fs2.existsSync(path3.join(conceptsDir, `${termid}.${ext}`)));
+      const unchanged = cached?.hash === sourceHash && EMISSION_EXTENSIONS.every((ext) => fs3.existsSync(path4.join(conceptsDir, `${termid}.${ext}`)));
       let conceptInstance = null;
       let canonicalParseError;
       try {
@@ -2192,20 +2684,26 @@ async function processDataset(dir, register, opts) {
         canonicalParseError = e.message;
         console.warn(`  ${termid}: canonical parse failed (${e.message}); skipping glossarist exports`);
       }
-      if (conceptInstance) conceptInstances.push(conceptInstance);
+      const canonicalOk = conceptInstance !== null;
+      if (conceptInstance) {
+        const feedStart = Date.now();
+        aggregate.addConcept(conceptInstance, file);
+        aggregateFeedMs += Date.now() - feedStart;
+        conceptInstance = null;
+      }
       if (!unchanged) {
         const jsonld = yamlToJsonLd(conceptYaml, register, dsRefMaps);
-        writeJson(path3.join(conceptsDir, `${termid}.json`), jsonld);
-        fs2.copyFileSync(filePath, path3.join(conceptsDir, `${termid}.yaml`));
-        if (conceptInstance) {
-          emissionJobs.push({ file, termid, sourceText, sourceHash, conceptInstance });
+        writeJson(path4.join(conceptsDir, `${termid}.json`), jsonld);
+        fs3.copyFileSync(filePath, path4.join(conceptsDir, `${termid}.yaml`));
+        if (canonicalOk) {
+          emissionJobs.push({ file, termid, sourceHash });
         }
       } else {
         emissionCacheFiles[file] = { hash: sourceHash, termid };
       }
       producedOutputs.add(`${termid}.json`);
       producedOutputs.add(`${termid}.yaml`);
-      if (conceptInstance) {
+      if (canonicalOk) {
         producedOutputs.add(`${termid}.ttl`);
         producedOutputs.add(`${termid}.jsonld`);
         producedOutputs.add(`${termid}.tbx`);
@@ -2246,47 +2744,46 @@ async function processDataset(dir, register, opts) {
     const jobsByTermid = new Map(emissionJobs.map((j) => [j.termid, j]));
     const pool = createEmissionPool(register, refMaps.uriBase);
     const emissionStart = Date.now();
+    const EMISSION_BATCH = 2e3;
     try {
-      const results = await Promise.all(emissionJobs.map((job) => {
-        if (!pool) return inlineEmission(job, register, refMaps.uriBase);
-        return pool.emit(job).catch(() => inlineEmission(job, register, refMaps.uriBase));
-      }));
-      for (const result of results) {
-        if (result.error) {
-          console.warn(`  ${result.termid}: canonical parse failed (${result.error}); skipping glossarist exports`);
-          const job2 = jobsByTermid.get(result.termid);
-          if (job2) delete emissionCacheFiles[job2.file];
-          for (const ext of ["ttl", "jsonld", "tbx"]) producedOutputs.delete(`${result.termid}.${ext}`);
-          continue;
+      for (let start = 0; start < emissionJobs.length; start += EMISSION_BATCH) {
+        const batch = emissionJobs.slice(start, start + EMISSION_BATCH);
+        const results = await Promise.all(batch.map((job) => {
+          const sourceText = fs3.readFileSync(path4.join(dir, job.file), "utf8");
+          if (!pool) return inlineEmission(job, sourceText, register, refMaps.uriBase);
+          return pool.emit({ termid: job.termid, sourceText }).catch(() => inlineEmission(job, sourceText, register, refMaps.uriBase));
+        }));
+        for (const result of results) {
+          if (result.error) {
+            console.warn(`  ${result.termid}: canonical parse failed (${result.error}); skipping glossarist exports`);
+            const job2 = jobsByTermid.get(result.termid);
+            if (job2) delete emissionCacheFiles[job2.file];
+            for (const ext of ["ttl", "jsonld", "tbx"]) producedOutputs.delete(`${result.termid}.${ext}`);
+            continue;
+          }
+          fs3.writeFileSync(path4.join(conceptsDir, `${result.termid}.ttl`), result.ttl);
+          fs3.writeFileSync(path4.join(conceptsDir, `${result.termid}.jsonld`), result.jsonld);
+          if (result.tbx) fs3.writeFileSync(path4.join(conceptsDir, `${result.termid}.tbx`), result.tbx);
+          const job = jobsByTermid.get(result.termid);
+          if (job) emissionCacheFiles[job.file] = { hash: job.sourceHash, termid: job.termid };
         }
-        fs2.writeFileSync(path3.join(conceptsDir, `${result.termid}.ttl`), result.ttl);
-        fs2.writeFileSync(path3.join(conceptsDir, `${result.termid}.jsonld`), result.jsonld);
-        if (result.tbx) fs2.writeFileSync(path3.join(conceptsDir, `${result.termid}.tbx`), result.tbx);
-        const job = jobsByTermid.get(result.termid);
-        if (job) emissionCacheFiles[job.file] = { hash: job.sourceHash, termid: job.termid };
       }
       console.log(`  Interchange exports: ${((Date.now() - emissionStart) / 1e3).toFixed(1)}s (${emissionJobs.length} concepts, ${pool ? "parallel" : "inline"})`);
     } finally {
       if (pool) await pool.close();
     }
   }
-  for (const entry of fs2.readdirSync(conceptsDir)) {
-    if (!producedOutputs.has(entry)) fs2.unlinkSync(path3.join(conceptsDir, entry));
+  for (const entry of fs3.readdirSync(conceptsDir)) {
+    if (!producedOutputs.has(entry)) fs3.unlinkSync(path4.join(conceptsDir, entry));
   }
-  fs2.mkdirSync(cacheDir, { recursive: true });
-  fs2.writeFileSync(cachePath, JSON.stringify({ version: EMISSION_CACHE_VERSION, files: emissionCacheFiles }));
+  fs3.mkdirSync(cacheDir, { recursive: true });
+  fs3.writeFileSync(cachePath, JSON.stringify({ version: EMISSION_CACHE_VERSION, files: emissionCacheFiles }));
   console.log(`  Per-concept emissions: ${((Date.now() - loopStart) / 1e3).toFixed(1)}s`);
   const aggregateStart = Date.now();
-  const aggregate = await emitOutputSet(conceptInstances, {
-    registerId: register,
-    uriBase: refMaps.uriBase,
-    formats: ["csv", "jsonld"],
-    languageOrder: opts.languageOrder || opts.languages,
-    conceptUriPrefix: buildConceptUriPrefix(refMaps.siteOrigin, register)
-  });
-  console.log(`  Aggregate csv+jsonld: ${((Date.now() - aggregateStart) / 1e3).toFixed(1)}s`);
-  fs2.writeFileSync(path3.join(DATA, register, `${register}.csv`), aggregate.csv);
-  fs2.writeFileSync(path3.join(DATA, register, `${register}.jsonld`), aggregate.jsonld);
+  const aggregateResult = aggregate.finish();
+  console.log(
+    `  Aggregate csv+jsonld: ${((Date.now() - aggregateStart) / 1e3).toFixed(1)}s (streamed: ${aggregateResult.nodes} nodes from ${aggregateResult.concepts} concepts, ${aggregateResult.sharedNodes} shared, csv ${(aggregateResult.csvBytes / 1048576).toFixed(1)}MB, jsonld ${(aggregateResult.jsonldBytes / 1048576).toFixed(1)}MB; feed ${(aggregateFeedMs / 1e3).toFixed(1)}s in the per-concept loop)`
+  );
   const CHUNK_SIZE = 500;
   const chunks = [];
   for (let i = 0; i < concepts.length; i += CHUNK_SIZE) {
@@ -2299,9 +2796,9 @@ async function processDataset(dir, register, opts) {
       concepts: chunk
     };
     const chunkContent = JSON.stringify(chunkData);
-    const chunkPath = path3.join(DATA, register, "chunks", chunkFile);
-    fs2.mkdirSync(path3.dirname(chunkPath), { recursive: true });
-    fs2.writeFileSync(chunkPath, chunkContent);
+    const chunkPath = path4.join(DATA, register, "chunks", chunkFile);
+    fs3.mkdirSync(path4.dirname(chunkPath), { recursive: true });
+    fs3.writeFileSync(chunkPath, chunkContent);
     const hash = createHash2("sha256").update(chunkContent).digest("hex").slice(0, 12);
     chunks.push({ file: chunkFile, count: chunk.length, hash });
   }
@@ -2330,16 +2827,16 @@ async function processDataset(dir, register, opts) {
     }
     return [c.id, cleanDesignations, c.status];
   });
-  fs2.mkdirSync(path3.join(DATA, register), { recursive: true });
-  fs2.writeFileSync(
-    path3.join(DATA, register, "graph-nodes.json"),
+  fs3.mkdirSync(path4.join(DATA, register), { recursive: true });
+  fs3.writeFileSync(
+    path4.join(DATA, register, "graph-nodes.json"),
     JSON.stringify({
       uriPrefix: buildConceptUriPrefix(refMaps.uriBase, register),
       registerId: register,
       nodes: graphNodeEntries
     })
   );
-  writeJson(path3.join(DATA, register, "index.json"), {
+  writeJson(path4.join(DATA, register, "index.json"), {
     registerId: register,
     schemaVersion: "1.0.0",
     conceptCount: concepts.length,
@@ -2347,7 +2844,7 @@ async function processDataset(dir, register, opts) {
     chunks,
     concepts: plainSummary
   });
-  writeJson(path3.join(DATA, register, "index-meta.json"), {
+  writeJson(path4.join(DATA, register, "index-meta.json"), {
     registerId: register,
     schemaVersion: "1.0.0",
     conceptCount: concepts.length,
@@ -2371,18 +2868,18 @@ async function processDataset(dir, register, opts) {
   };
   const bulkFormats = [];
   const addBulkFormat = (file) => {
-    const dest = path3.join(DATA, register, file);
-    if (!fs2.existsSync(dest) || bulkFormats.some((f) => f.file === file)) return;
-    const formatName = BULK_FORMAT_BY_EXT[path3.extname(file)] || path3.extname(file).slice(1);
-    bulkFormats.push({ file, format: formatName, size: fs2.statSync(dest).size });
+    const dest = path4.join(DATA, register, file);
+    if (!fs3.existsSync(dest) || bulkFormats.some((f) => f.file === file)) return;
+    const formatName = BULK_FORMAT_BY_EXT[path4.extname(file)] || path4.extname(file).slice(1);
+    bulkFormats.push({ file, format: formatName, size: fs3.statSync(dest).size });
   };
   for (const file of [`${register}.csv`, `${register}.jsonld`]) addBulkFormat(file);
-  const sourceRoot = path3.dirname(dir);
-  const compiledDir = path3.join(sourceRoot, "compiled");
-  if (fs2.existsSync(compiledDir)) {
+  const sourceRoot = path4.dirname(dir);
+  const compiledDir = path4.join(sourceRoot, "compiled");
+  if (fs3.existsSync(compiledDir)) {
     let copied = 0;
-    for (const file of fs2.readdirSync(compiledDir)) {
-      fs2.copyFileSync(path3.join(compiledDir, file), path3.join(DATA, register, file));
+    for (const file of fs3.readdirSync(compiledDir)) {
+      fs3.copyFileSync(path4.join(compiledDir, file), path4.join(DATA, register, file));
       addBulkFormat(file);
       copied += 1;
     }
@@ -2395,8 +2892,8 @@ async function processDataset(dir, register, opts) {
     conceptIds: s.conceptIds
   })).sort((a, b) => b.conceptCount - a.conceptCount);
   const totalRelationships = Object.values(stats.relTypeCounts).reduce((a, b) => a + b, 0);
-  writeJson(path3.join(DATA, register, "standards.json"), Object.fromEntries(standards));
-  writeJson(path3.join(DATA, register, "stats.json"), {
+  writeJson(path4.join(DATA, register, "standards.json"), Object.fromEntries(standards));
+  writeJson(path4.join(DATA, register, "stats.json"), {
     sourceCount: sourceStats.length,
     sources: sourceStats,
     relationshipCount: totalRelationships,
@@ -2410,7 +2907,7 @@ async function processDataset(dir, register, opts) {
     curationEntries,
     unparseableFiles
   );
-  writeJson(path3.join(DATA, register, "curation.json"), curationReport);
+  writeJson(path4.join(DATA, register, "curation.json"), curationReport);
   console.log(
     `  Curation queues: ${curationReport.validation.count} invalid, ${curationReport.missingTranslations.count} missing translations, ${curationReport.noSources.count} without sources`
   );
@@ -2418,7 +2915,7 @@ async function processDataset(dir, register, opts) {
     sections: opts.sections ?? [],
     standards
   });
-  writeJson(path3.join(DATA, register, "navigation.json"), navigationIndex);
+  writeJson(path4.join(DATA, register, "navigation.json"), navigationIndex);
   console.log(
     `  Navigation tree: ${navigationIndex.tree.kind}${navigationIndex.tree.relationCount != null ? ` (${navigationIndex.tree.relationCount} relations)` : ""}, ${navigationIndex.tree.roots.length} roots, ${Object.keys(navigationIndex.facets.languages).length} languages, ${Object.keys(navigationIndex.facets.status).length} statuses, ${Object.keys(navigationIndex.facets.standards).length} standards`
   );
@@ -2464,7 +2961,7 @@ async function processDataset(dir, register, opts) {
   console.log(`  Dataset RDF: ${((Date.now() - rdfStart) / 1e3).toFixed(1)}s`);
   addBulkFormat(`${register}.ttl`);
   manifest.bulkFormats = opts.bulkExports?.length ? bulkFormats.filter((f) => opts.bulkExports.includes(f.format)) : bulkFormats;
-  writeJson(path3.join(DATA, register, "manifest.json"), manifest);
+  writeJson(path4.join(DATA, register, "manifest.json"), manifest);
   const receiptStart = Date.now();
   const receipt = buildVerificationReceipt({
     registerId: register,
@@ -2483,34 +2980,34 @@ async function processDataset(dir, register, opts) {
       shapesPath: SHACL_SHAPE_COUNT === null ? void 0 : SHACL_SHAPES_RELATIVE_PATH,
       reason: SHACL_NOT_RECORDED_REASON
     },
-    indexSha256: sha256File(path3.join(DATA, register, "index.json")),
-    manifestSha256: sha256File(path3.join(DATA, register, "manifest.json"))
+    indexSha256: sha256File(path4.join(DATA, register, "index.json")),
+    manifestSha256: sha256File(path4.join(DATA, register, "manifest.json"))
   });
-  writeJson(path3.join(DATA, register, "verification.json"), receipt);
+  writeJson(path4.join(DATA, register, "verification.json"), receipt);
   console.log(
     `  Verification receipt: ${((Date.now() - receiptStart) / 1e3).toFixed(1)}s (run ${receipt.runId}, ${receipt.conformance.shacl.shapeCount ?? "?"} SHACL shapes, verdict ${receipt.conformance.shacl.status})`
   );
-  const bibPath = path3.join(sourceRoot, "bibliography.yaml");
-  if (fs2.existsSync(bibPath)) {
+  const bibPath = path4.join(sourceRoot, "bibliography.yaml");
+  if (fs3.existsSync(bibPath)) {
     const rawBib = readYaml(bibPath);
     const bibData = normalizeBibliography(rawBib);
-    writeJson(path3.join(DATA, register, "bibliography.json"), bibData);
+    writeJson(path4.join(DATA, register, "bibliography.json"), bibData);
     const bibCount = bibData.bibliography.length;
     console.log(`  Copied bibliography (${bibCount} entries)`);
   } else {
-    writeJson(path3.join(DATA, register, "bibliography.json"), { bibliography: [] });
+    writeJson(path4.join(DATA, register, "bibliography.json"), { bibliography: [] });
     console.log(`  Emitted empty bibliography.json (no source bibliography.yaml)`);
   }
-  const imagesSrcDir = path3.join(sourceRoot, "images");
-  if (fs2.existsSync(imagesSrcDir) && fs2.statSync(imagesSrcDir).isDirectory()) {
-    const imagesDestDir = path3.join(DATA, register, "images");
+  const imagesSrcDir = path4.join(sourceRoot, "images");
+  if (fs3.existsSync(imagesSrcDir) && fs3.statSync(imagesSrcDir).isDirectory()) {
+    const imagesDestDir = path4.join(DATA, register, "images");
     const result = await copyImageAssets(imagesSrcDir, imagesDestDir);
     console.log(`  Copied ${result.count} images (skipped ${result.skipped.length})`);
     for (const w of result.skipped) {
       console.warn(`    Warning: skipped image ${w}`);
     }
   }
-  const nvResult = await consumeDatasetEntities(sourceRoot, path3.join(DATA, register));
+  const nvResult = await consumeDatasetEntities(sourceRoot, path4.join(DATA, register));
   const nvTotal = nvResult.figures + nvResult.tables + nvResult.formulas;
   if (nvTotal > 0) {
     console.log(`  Consumed ${nvResult.figures} figures, ${nvResult.tables} tables, ${nvResult.formulas} formulas`);
@@ -2523,7 +3020,7 @@ async function processDataset(dir, register, opts) {
 }
 var PKG_VERSION = (() => {
   try {
-    return JSON.parse(fs2.readFileSync(path3.join(__dirname3, "..", "package.json"), "utf8")).version ?? "unknown";
+    return JSON.parse(fs3.readFileSync(path4.join(__dirname3, "..", "package.json"), "utf8")).version ?? "unknown";
   } catch {
     return "unknown";
   }
@@ -2536,10 +3033,10 @@ var registry = [];
 var registerCache = {};
 for (const ds of config.datasets) {
   const dsDir = datasetDir(ds);
-  const registerYamlPath = path3.join(dsDir, "register.yaml");
-  if (fs2.existsSync(registerYamlPath)) {
+  const registerYamlPath = path4.join(dsDir, "register.yaml");
+  if (fs3.existsSync(registerYamlPath)) {
     try {
-      const raw = yaml4.load(fs2.readFileSync(registerYamlPath, "utf8"));
+      const raw = yaml4.load(fs3.readFileSync(registerYamlPath, "utf8"));
       registerCache[ds.id] = Register.fromJSON(raw);
     } catch (e) {
       console.warn(`  Warning: failed to parse register.yaml for ${ds.id}: ${e.message}`);
@@ -2550,8 +3047,8 @@ var refMaps = buildRefMaps(config, registerCache);
 var bulkExports = (config.bulkExports || []).map((f) => f === "ttl" ? "turtle" : f);
 for (let i = 0; i < config.datasets.length; i++) {
   const ds = config.datasets[i];
-  const dir = path3.join(datasetDir(ds), "concepts");
-  if (!fs2.existsSync(dir)) {
+  const dir = path4.join(datasetDir(ds), "concepts");
+  if (!fs3.existsSync(dir)) {
     console.warn(`Skipping ${ds.id}: source directory not found (${dir})`);
     console.warn(`  Run: npm run fetch-datasets`);
     continue;
@@ -2580,8 +3077,8 @@ for (let i = 0; i < config.datasets.length; i++) {
     status: firstNonEmpty(reg?.status, ds.editionStatus),
     ordering: reg?.ordering || null,
     sections: reg?.sections ? reg.sections.map((s) => s.toJSON()) : [],
-    hasBibliography: fs2.existsSync(path3.join(datasetDir(ds), "bibliography.yaml")),
-    hasImages: fs2.existsSync(path3.join(datasetDir(ds), "images")),
+    hasBibliography: fs3.existsSync(path4.join(datasetDir(ds), "bibliography.yaml")),
+    hasImages: fs3.existsSync(path4.join(datasetDir(ds), "images")),
     bulkExports
   });
   const resolvedOwner = firstNonEmpty(reg?.owner, ds.owner) ?? "";
@@ -2610,28 +3107,28 @@ for (let i = 0; i < config.datasets.length; i++) {
     refAliases: resolvedRefAliases
   });
 }
-writeJson(path3.join(PUBLIC, "datasets.json"), registry);
+writeJson(path4.join(PUBLIC, "datasets.json"), registry);
 var configuredIds = new Set(config.datasets.map((d) => d.id));
-if (fs2.existsSync(DATA)) {
-  for (const entry of fs2.readdirSync(DATA)) {
-    const stalePath = path3.join(DATA, entry);
-    if (!configuredIds.has(entry) && fs2.statSync(stalePath).isDirectory()) {
-      fs2.rmSync(stalePath, { recursive: true, force: true });
+if (fs3.existsSync(DATA)) {
+  for (const entry of fs3.readdirSync(DATA)) {
+    const stalePath = path4.join(DATA, entry);
+    if (!configuredIds.has(entry) && fs3.statSync(stalePath).isDirectory()) {
+      fs3.rmSync(stalePath, { recursive: true, force: true });
       console.log(`  Removed stale data directory: ${entry}`);
     }
   }
 }
-writeJson(path3.join(PUBLIC, "routing.json"), config.routing || []);
+writeJson(path4.join(PUBLIC, "routing.json"), config.routing || []);
 console.log("Generated routing.json");
 async function processLogo(logoConfig, filename) {
   if (!logoConfig) return;
-  const destDir = path3.join(PUBLIC, "logos");
-  fs2.mkdirSync(destDir, { recursive: true });
-  const destPath = path3.join(destDir, filename);
+  const destDir = path4.join(PUBLIC, "logos");
+  fs3.mkdirSync(destDir, { recursive: true });
+  const destPath = path4.join(destDir, filename);
   if (logoConfig.localPath) {
-    const src = path3.resolve(process.cwd(), logoConfig.localPath);
-    if (fs2.existsSync(src)) {
-      fs2.copyFileSync(src, destPath);
+    const src = path4.resolve(process.cwd(), logoConfig.localPath);
+    if (fs3.existsSync(src)) {
+      fs3.copyFileSync(src, destPath);
       console.log(`  Copied logo: ${src} \u2192 ${destPath}`);
       return;
     }
@@ -2643,7 +3140,7 @@ async function processLogo(logoConfig, filename) {
       const resp = await fetch(logoConfig.remoteUrl);
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const buf = Buffer.from(await resp.arrayBuffer());
-      fs2.writeFileSync(destPath, buf);
+      fs3.writeFileSync(destPath, buf);
       console.log(`  Saved logo: ${destPath}`);
     } catch (e) {
       console.warn(`  Logo download failed: ${e.message}`);
@@ -2660,17 +3157,17 @@ if (config.branding?.logo?.localDark) {
 }
 function processNewsPage(config2, page) {
   if (!config2.features?.news) return;
-  const newsDir = page.source ? path3.resolve(process.cwd(), page.source) : config2.newsDir ? path3.resolve(process.cwd(), config2.newsDir) : null;
-  if (!newsDir || !fs2.existsSync(newsDir)) {
+  const newsDir = page.source ? path4.resolve(process.cwd(), page.source) : config2.newsDir ? path4.resolve(process.cwd(), config2.newsDir) : null;
+  if (!newsDir || !fs3.existsSync(newsDir)) {
     if (newsDir) console.warn(`News directory not found: ${newsDir}`);
     return;
   }
   const index = [];
-  const newsOutDir = path3.join(PUBLIC, "news");
-  fs2.mkdirSync(newsOutDir, { recursive: true });
-  const postFiles = fs2.readdirSync(newsDir).filter((f) => f.endsWith(".adoc") || f.endsWith(".md")).sort().reverse();
+  const newsOutDir = path4.join(PUBLIC, "news");
+  fs3.mkdirSync(newsOutDir, { recursive: true });
+  const postFiles = fs3.readdirSync(newsDir).filter((f) => f.endsWith(".adoc") || f.endsWith(".md")).sort().reverse();
   for (const file of postFiles) {
-    const content = fs2.readFileSync(path3.join(newsDir, file), "utf8");
+    const content = fs3.readFileSync(path4.join(newsDir, file), "utf8");
     const frontmatter = {};
     const bodyLines = [];
     let inFm = false;
@@ -2694,9 +3191,9 @@ function processNewsPage(config2, page) {
     }
     const slug = file.replace(/^\d{4}-\d{2}-\d{2}-/, "").replace(/\.(adoc|md)$/, "");
     const body = bodyLines.join("\n").trim();
-    const ext = path3.extname(file);
-    const destFile = path3.join(newsOutDir, `${slug}${ext}`);
-    fs2.copyFileSync(path3.join(newsDir, file), destFile);
+    const ext = path4.extname(file);
+    const destFile = path4.join(newsOutDir, `${slug}${ext}`);
+    fs3.copyFileSync(path4.join(newsDir, file), destFile);
     index.push({
       slug,
       title: frontmatter.title || slug,
@@ -2706,7 +3203,7 @@ function processNewsPage(config2, page) {
       excerpt: body.split("\n").find((l) => l.trim())?.slice(0, 200) || ""
     });
   }
-  writeJson(path3.join(PUBLIC, "news.json"), index);
+  writeJson(path4.join(PUBLIC, "news.json"), index);
   console.log(`Generated news index: ${index.length} posts, ${postFiles.length} files copied to public/news/`);
 }
 function convertAsciiDocTables(text) {
@@ -2841,13 +3338,13 @@ function processContentPage(config2, page) {
     console.warn(`  Skipping content page '${page.route}': no source file`);
     return;
   }
-  const srcPath = path3.resolve(ROOT, page.source);
-  if (!fs2.existsSync(srcPath)) {
+  const srcPath = path4.resolve(ROOT, page.source);
+  if (!fs3.existsSync(srcPath)) {
     console.warn(`  Skipping content page '${page.route}': source not found (${srcPath})`);
     return;
   }
-  const raw = fs2.readFileSync(srcPath, "utf8");
-  const ext = path3.extname(srcPath).toLowerCase();
+  const raw = fs3.readFileSync(srcPath, "utf8");
+  const ext = path4.extname(srcPath).toLowerCase();
   let html;
   if (ext === ".html" || ext === ".htm") {
     html = raw;
@@ -2855,28 +3352,28 @@ function processContentPage(config2, page) {
     const stripped = stripFrontmatter(raw);
     html = renderMarkdown(stripped);
   }
-  const pagesDir = path3.join(PUBLIC, "pages");
-  fs2.mkdirSync(pagesDir, { recursive: true });
-  writeJson(path3.join(pagesDir, `${page.route}.json`), { title: page.title, html });
+  const pagesDir = path4.join(PUBLIC, "pages");
+  fs3.mkdirSync(pagesDir, { recursive: true });
+  writeJson(path4.join(pagesDir, `${page.route}.json`), { title: page.title, html });
   console.log(`  Generated content page: ${page.route} (${ext})`);
   if (page.translations) {
     for (const [lang, tr] of Object.entries(page.translations)) {
       const { source, title: trTitle } = tr;
       if (!source) continue;
-      const trSrcPath = path3.resolve(ROOT, source);
-      if (!fs2.existsSync(trSrcPath)) {
+      const trSrcPath = path4.resolve(ROOT, source);
+      if (!fs3.existsSync(trSrcPath)) {
         console.warn(`  Skipping '${page.route}' translation '${lang}': source not found (${trSrcPath})`);
         continue;
       }
-      const trRaw = fs2.readFileSync(trSrcPath, "utf8");
-      const trExt = path3.extname(trSrcPath).toLowerCase();
+      const trRaw = fs3.readFileSync(trSrcPath, "utf8");
+      const trExt = path4.extname(trSrcPath).toLowerCase();
       let trHtml;
       if (trExt === ".html" || trExt === ".htm") {
         trHtml = trRaw;
       } else {
         trHtml = renderMarkdown(stripFrontmatter(trRaw));
       }
-      writeJson(path3.join(pagesDir, `${page.route}.${lang}.json`), { title: trTitle || page.title, html: trHtml });
+      writeJson(path4.join(pagesDir, `${page.route}.${lang}.json`), { title: trTitle || page.title, html: trHtml });
       console.log(`  Generated localized page: ${page.route}.${lang} (${trExt})`);
     }
   }
@@ -2915,31 +3412,31 @@ function processPages(config2) {
   return pages;
 }
 var processedPages = processPages(config);
-var _pagesDir = path3.join(PUBLIC, "pages");
+var _pagesDir = path4.join(PUBLIC, "pages");
 for (const ds of config.datasets || []) {
   if (!ds.localPath) continue;
-  const dsDir = path3.resolve(ROOT, ds.localPath);
+  const dsDir = path4.resolve(ROOT, ds.localPath);
   const defaultLang = (ds.languages || ["eng"])[0];
   const route = `${ds.id}-about`;
   const dsTranslations = ds.translations || {};
   const defaultSrc = [
-    path3.join(dsDir, `about-${defaultLang}.md`),
-    path3.join(dsDir, "about.md")
-  ].find((p) => fs2.existsSync(p));
+    path4.join(dsDir, `about-${defaultLang}.md`),
+    path4.join(dsDir, "about.md")
+  ].find((p) => fs3.existsSync(p));
   if (defaultSrc) {
-    const raw = fs2.readFileSync(defaultSrc, "utf8");
+    const raw = fs3.readFileSync(defaultSrc, "utf8");
     const html = renderMarkdown(stripFrontmatter(raw));
-    writeJson(path3.join(_pagesDir, `${route}.json`), { title: "About", html });
-    console.log(`  Auto-generated dataset about page: ${route} (from ${path3.basename(defaultSrc)})`);
+    writeJson(path4.join(_pagesDir, `${route}.json`), { title: "About", html });
+    console.log(`  Auto-generated dataset about page: ${route} (from ${path4.basename(defaultSrc)})`);
   }
   const uiLangs = (config.uiLanguages || []).map((l) => l.code).filter((l) => l !== defaultLang);
   for (const lang of uiLangs) {
-    const trAboutSrc = path3.join(dsDir, `about-${lang}.md`);
-    if (!fs2.existsSync(trAboutSrc)) continue;
-    const trRaw = fs2.readFileSync(trAboutSrc, "utf8");
+    const trAboutSrc = path4.join(dsDir, `about-${lang}.md`);
+    if (!fs3.existsSync(trAboutSrc)) continue;
+    const trRaw = fs3.readFileSync(trAboutSrc, "utf8");
     const trHtml = renderMarkdown(stripFrontmatter(trRaw));
     const trTitle = dsTranslations[lang]?.title ? `About ${dsTranslations[lang].title}` : "About";
-    writeJson(path3.join(_pagesDir, `${route}.${lang}.json`), { title: trTitle, html: trHtml });
+    writeJson(path4.join(_pagesDir, `${route}.${lang}.json`), { title: trTitle, html: trHtml });
     console.log(`  Auto-generated dataset about page: ${route}.${lang}`);
   }
 }
@@ -2979,7 +3476,7 @@ for (const d of config.datasets) {
     datasetTranslations[d.id] = translations;
   }
 }
-writeJson(path3.join(PUBLIC, "site-config.json"), {
+writeJson(path4.join(PUBLIC, "site-config.json"), {
   id: config.id,
   domain: config.domain,
   basePath: config.basePath || void 0,
@@ -3013,19 +3510,19 @@ for (const [id, count] of Object.entries(counts)) {
   console.log(`  ${id}: ${count} concepts`);
 }
 await writeBuildActivity(total, registry.map((r) => r.id), refMaps.uriBase);
-fs2.writeFileSync(path3.join(DATA, "_vocab.ttl"), await buildVocabularyTurtle());
+fs3.writeFileSync(path4.join(DATA, "_vocab.ttl"), await buildVocabularyTurtle());
 console.log("Emitted vocabulary graph: data/_vocab.ttl");
 var contributors = config.contributors ?? [];
 if (contributors.length > 0) {
-  fs2.writeFileSync(path3.join(DATA, "agents.ttl"), await buildAgentsTurtle(contributors, refMaps.uriBase + "/agent", refMaps.uriBase + "/org"));
+  fs3.writeFileSync(path4.join(DATA, "agents.ttl"), await buildAgentsTurtle(contributors, refMaps.uriBase + "/agent", refMaps.uriBase + "/org"));
   console.log(`Emitted agents graph: data/agents.ttl (${contributors.length} contributors)`);
 }
 for (const ds of registry) {
-  const bibPath = path3.join(DATA, ds.id, "bibliography.json");
-  if (fs2.existsSync(bibPath)) {
-    const bibJson = JSON.parse(fs2.readFileSync(bibPath, "utf8"));
+  const bibPath = path4.join(DATA, ds.id, "bibliography.json");
+  if (fs3.existsSync(bibPath)) {
+    const bibJson = JSON.parse(fs3.readFileSync(bibPath, "utf8"));
     const bibTtl = await buildBibliographyTurtle(ds.id, bibJson, refMaps.uriBase);
-    fs2.writeFileSync(path3.join(DATA, ds.id, "bib.ttl"), bibTtl);
+    fs3.writeFileSync(path4.join(DATA, ds.id, "bib.ttl"), bibTtl);
   }
 }
 var datasetVersions = registry.map((ds) => ({
@@ -3048,12 +3545,12 @@ if (datasetVersions.length > 0) {
       associatedAgentIri: process.env.CI_BOT_AGENT_IRI ?? null
     })
   ))).join("\n");
-  fs2.writeFileSync(path3.join(DATA, "versions.ttl"), versionTtl);
+  fs3.writeFileSync(path4.join(DATA, "versions.ttl"), versionTtl);
   console.log(`Emitted versions graph: data/versions.ttl (${datasetVersions.length} datasets)`);
 }
 if (registry.length > 0) {
   writeRegisterFeeds(registry, config, refMaps, basePathPrefix);
 }
 function pkgVersionForVersions() {
-  return JSON.parse(fs2.readFileSync(path3.join(__dirname3, "..", "package.json"), "utf8")).version;
+  return JSON.parse(fs3.readFileSync(path4.join(__dirname3, "..", "package.json"), "utf8")).version;
 }
