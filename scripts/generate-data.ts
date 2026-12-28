@@ -21,6 +21,7 @@ import { loadSiteConfig } from './load-site-config';
 import { collectStandardKeys, standardKey, standardLabel } from '../src/utils/source-standard';
 import type { StandardsIndex } from '../src/adapters/standards-index';
 import { getGroups } from './lib/concept-groups';
+import { StreamingAggregate } from './lib/streaming-aggregate';
 import { consumeDatasetEntities } from './lib/build/non-verbal-consumer';
 import { copyImageAssets } from './lib/build/image-assets';
 import { buildCurationReport, collectCurationFlags, type CurationEntry } from './lib/curation';
@@ -826,21 +827,29 @@ function getPrimaryDesignation(conceptYaml) {
 
 // Worker pool for glossarist-native per-concept emissions (ttl/jsonld/tbx).
 // Set GCB_WORKERS=0 to force inline emission (same outputs, one thread).
-type EmissionJob = { file: string; termid: string; sourceText: string; sourceHash: string; conceptInstance: Concept };
+//
+// Jobs carry no model instance and no source text: a queued job is just
+// (file, termid, hash), and the source is read back when the job is
+// dispatched. With the worker pool the worker re-parses the source text
+// anyway; queuing the parsed Concept and the text for every changed file
+// is what made a cold 60k-concept register unbounded (#339).
+type EmissionJob = { file: string; termid: string; sourceHash: string };
+type EmissionPayload = { termid: string; sourceText: string };
 type EmissionResult = { termid: string; ttl?: string; jsonld?: string; tbx?: string; error?: string };
 
-async function inlineEmission(job: EmissionJob, register: string, uriBase: string): Promise<EmissionResult> {
+async function inlineEmission(job: EmissionJob, sourceText: string, register: string, uriBase: string): Promise<EmissionResult> {
   try {
-    const outputs = await emitOutputSet([job.conceptInstance], {
+    const conceptInstance = parseConceptYaml(sourceText, job.termid);
+    const outputs = await emitOutputSet([conceptInstance], {
       registerId: register,
       uriBase,
       formats: ['jsonld'],
     });
     return {
       termid: job.termid,
-      ttl: conceptToTurtle(job.conceptInstance, { uriBase, registerId: register }),
+      ttl: conceptToTurtle(conceptInstance, { uriBase, registerId: register }),
       jsonld: outputs.jsonld,
-      tbx: conceptsToTbx([job.conceptInstance], { registerId: register }) || null,
+      tbx: conceptsToTbx([conceptInstance], { registerId: register }) || null,
     };
   } catch (e) {
     return { termid: job.termid, error: String((e && e.message) || e) };
@@ -848,7 +857,7 @@ async function inlineEmission(job: EmissionJob, register: string, uriBase: strin
 }
 
 function createEmissionPool(register: string, uriBase: string): {
-  emit(job: EmissionJob): Promise<EmissionResult>;
+  emit(job: EmissionPayload): Promise<EmissionResult>;
   close(): Promise<void>;
 } | null {
   const configured = Number(process.env.GCB_WORKERS);
@@ -866,7 +875,7 @@ function createEmissionPool(register: string, uriBase: string): {
   }
 
   const active = new Map<WorkerThread, { resolve: (r: EmissionResult) => void; reject: (e: Error) => void }>();
-  const pending: { job: EmissionJob; resolve: (r: EmissionResult) => void; reject: (e: Error) => void }[] = [];
+  const pending: { job: EmissionPayload; resolve: (r: EmissionResult) => void; reject: (e: Error) => void }[] = [];
   const idle = new Set<WorkerThread>();
 
   function dispatch() {
@@ -902,7 +911,7 @@ function createEmissionPool(register: string, uriBase: string): {
   }
 
   return {
-    emit(job: EmissionJob): Promise<EmissionResult> {
+    emit(job: EmissionPayload): Promise<EmissionResult> {
       return new Promise((resolve, reject) => {
         pending.push({ job, resolve, reject });
         dispatch();
@@ -941,7 +950,6 @@ async function processDataset(dir, register, opts) {
   } catch {}
 
   const concepts = [];
-  const conceptInstances: Concept[] = [];
   const langTermCounts = {};
   const langDefCounts = {};
   const availableFormats = ['ttl', 'jsonld', 'yaml', 'tbx', 'csv'];
@@ -1085,6 +1093,30 @@ async function processDataset(dir, register, opts) {
   // emitted as navigation.json at the end of processDataset.
   const navigationEntries: NavigationEntry[] = [];
 
+  // Aggregate distributions (issue #339): {register}.csv and
+  // {register}.jsonld are streamed concept by concept instead of being
+  // built from a retained Concept[] — the 60k-concept register used to
+  // OOM at the default heap in the aggregate pass. The instance is
+  // released as soon as the concept's rows and JSON-LD nodes are on disk.
+  const aggregate = new StreamingAggregate({
+    registerId: register,
+    uriBase: refMaps.uriBase,
+    languageOrder: opts.languageOrder || opts.languages,
+    conceptUriPrefix: buildConceptUriPrefix(refMaps.siteOrigin, register),
+    csvPath: path.join(DATA, register, `${register}.csv`),
+    jsonldPath: path.join(DATA, register, `${register}.jsonld`),
+    reloadConcept: (file: string) => {
+      // Only consulted when a subject node draws quads from more than one
+      // concept (e.g. partitive member quads attach to the member's IRI).
+      try {
+        return parseConceptYaml(fs.readFileSync(path.join(dir, file), 'utf8'), file);
+      } catch {
+        return null;
+      }
+    },
+  });
+  let aggregateFeedMs = 0;
+
   for (let i = 0; i < files.length; i++) {
     const file = files[i];
     if (i > 0 && i % 250 === 0) console.log(`  ${i}/${files.length} concepts`);
@@ -1105,8 +1137,8 @@ async function processDataset(dir, register, opts) {
       const unchanged = cached?.hash === sourceHash
         && EMISSION_EXTENSIONS.every(ext => fs.existsSync(path.join(conceptsDir, `${termid}.${ext}`)));
 
-      // Canonical model instance — required for the aggregate exports on
-      // every run, independent of per-file emission caching.
+      // Canonical model instance — fed to the aggregate exports on every
+      // run, independent of per-file emission caching, then released.
       let conceptInstance: Concept | null = null;
       let canonicalParseError: string | undefined;
       try {
@@ -1115,14 +1147,20 @@ async function processDataset(dir, register, opts) {
         canonicalParseError = e.message;
         console.warn(`  ${termid}: canonical parse failed (${e.message}); skipping glossarist exports`);
       }
-      if (conceptInstance) conceptInstances.push(conceptInstance);
+      const canonicalOk = conceptInstance !== null;
+      if (conceptInstance) {
+        const feedStart = Date.now();
+        aggregate.addConcept(conceptInstance, file);
+        aggregateFeedMs += Date.now() - feedStart;
+        conceptInstance = null;
+      }
 
       if (!unchanged) {
         const jsonld = yamlToJsonLd(conceptYaml, register, dsRefMaps);
         writeJson(path.join(conceptsDir, `${termid}.json`), jsonld);
         fs.copyFileSync(filePath, path.join(conceptsDir, `${termid}.yaml`));
-        if (conceptInstance) {
-          emissionJobs.push({ file, termid, sourceText, sourceHash, conceptInstance });
+        if (canonicalOk) {
+          emissionJobs.push({ file, termid, sourceHash });
         }
       } else {
         emissionCacheFiles[file] = { hash: sourceHash, termid };
@@ -1130,7 +1168,7 @@ async function processDataset(dir, register, opts) {
 
       producedOutputs.add(`${termid}.json`);
       producedOutputs.add(`${termid}.yaml`);
-      if (conceptInstance) {
+      if (canonicalOk) {
         producedOutputs.add(`${termid}.ttl`);
         producedOutputs.add(`${termid}.jsonld`);
         producedOutputs.add(`${termid}.tbx`);
@@ -1178,29 +1216,38 @@ async function processDataset(dir, register, opts) {
 
   // Glossarist-native per-concept exports (ttl/jsonld/tbx), parallelized
   // on worker threads; falls back to inline emission when workers are
-  // unavailable (GCB_WORKERS=0 or restricted environments).
+  // unavailable (GCB_WORKERS=0 or restricted environments). Jobs are read
+  // back from disk and dispatched in bounded batches: a cold 60k-concept
+  // register queues every concept, and holding all pending payloads and
+  // results at once is what made the loop unbounded (#339).
   if (emissionJobs.length > 0) {
     const jobsByTermid = new Map(emissionJobs.map(j => [j.termid, j]));
     const pool = createEmissionPool(register, refMaps.uriBase);
     const emissionStart = Date.now();
+    const EMISSION_BATCH = 2000;
     try {
-      const results = await Promise.all(emissionJobs.map(job => {
-        if (!pool) return inlineEmission(job, register, refMaps.uriBase);
-        return pool.emit(job).catch(() => inlineEmission(job, register, refMaps.uriBase));
-      }));
-      for (const result of results) {
-        if (result.error) {
-          console.warn(`  ${result.termid}: canonical parse failed (${result.error}); skipping glossarist exports`);
+      for (let start = 0; start < emissionJobs.length; start += EMISSION_BATCH) {
+        const batch = emissionJobs.slice(start, start + EMISSION_BATCH);
+        const results = await Promise.all(batch.map(job => {
+          const sourceText = fs.readFileSync(path.join(dir, job.file), 'utf8');
+          if (!pool) return inlineEmission(job, sourceText, register, refMaps.uriBase);
+          return pool.emit({ termid: job.termid, sourceText })
+            .catch(() => inlineEmission(job, sourceText, register, refMaps.uriBase));
+        }));
+        for (const result of results) {
+          if (result.error) {
+            console.warn(`  ${result.termid}: canonical parse failed (${result.error}); skipping glossarist exports`);
+            const job = jobsByTermid.get(result.termid);
+            if (job) delete emissionCacheFiles[job.file];
+            for (const ext of ['ttl', 'jsonld', 'tbx']) producedOutputs.delete(`${result.termid}.${ext}`);
+            continue;
+          }
+          fs.writeFileSync(path.join(conceptsDir, `${result.termid}.ttl`), result.ttl);
+          fs.writeFileSync(path.join(conceptsDir, `${result.termid}.jsonld`), result.jsonld);
+          if (result.tbx) fs.writeFileSync(path.join(conceptsDir, `${result.termid}.tbx`), result.tbx);
           const job = jobsByTermid.get(result.termid);
-          if (job) delete emissionCacheFiles[job.file];
-          for (const ext of ['ttl', 'jsonld', 'tbx']) producedOutputs.delete(`${result.termid}.${ext}`);
-          continue;
+          if (job) emissionCacheFiles[job.file] = { hash: job.sourceHash, termid: job.termid };
         }
-        fs.writeFileSync(path.join(conceptsDir, `${result.termid}.ttl`), result.ttl);
-        fs.writeFileSync(path.join(conceptsDir, `${result.termid}.jsonld`), result.jsonld);
-        if (result.tbx) fs.writeFileSync(path.join(conceptsDir, `${result.termid}.tbx`), result.tbx);
-        const job = jobsByTermid.get(result.termid);
-        if (job) emissionCacheFiles[job.file] = { hash: job.sourceHash, termid: job.termid };
       }
       console.log(`  Interchange exports: ${((Date.now() - emissionStart) / 1000).toFixed(1)}s (${emissionJobs.length} concepts, ${pool ? 'parallel' : 'inline'})`);
     } finally {
@@ -1219,23 +1266,22 @@ async function processDataset(dir, register, opts) {
 
   console.log(`  Per-concept emissions: ${((Date.now() - loopStart) / 1000).toFixed(1)}s`);
 
-  // Aggregate distributions: single-file exports of the whole register,
-  // emitted by glossarist's output-set API from the canonical model walk.
+  // Aggregate distributions: single-file exports of the whole register.
   // The CSV uri column is a link a human opens — it carries the SPA route
   // shape on the deployment's configured host (siteOrigin), not the
-  // RDF-canonical IRI. Only the two formats consumed downstream are
-  // requested — the output-set API computes all six by default.
+  // RDF-canonical IRI. Both documents were streamed concept by concept in
+  // the loop above (see StreamingAggregate); finish() merges the spooled
+  // JSON-LD nodes and swaps both files into place.
   const aggregateStart = Date.now();
-  const aggregate = await emitOutputSet(conceptInstances, {
-    registerId: register,
-    uriBase: refMaps.uriBase,
-    formats: ['csv', 'jsonld'],
-    languageOrder: opts.languageOrder || opts.languages,
-    conceptUriPrefix: buildConceptUriPrefix(refMaps.siteOrigin, register),
-  });
-  console.log(`  Aggregate csv+jsonld: ${((Date.now() - aggregateStart) / 1000).toFixed(1)}s`);
-  fs.writeFileSync(path.join(DATA, register, `${register}.csv`), aggregate.csv!);
-  fs.writeFileSync(path.join(DATA, register, `${register}.jsonld`), aggregate.jsonld!);
+  const aggregateResult = aggregate.finish();
+  console.log(
+    `  Aggregate csv+jsonld: ${((Date.now() - aggregateStart) / 1000).toFixed(1)}s `
+    + `(streamed: ${aggregateResult.nodes} nodes from ${aggregateResult.concepts} concepts, `
+    + `${aggregateResult.sharedNodes} shared, `
+    + `csv ${(aggregateResult.csvBytes / 1048576).toFixed(1)}MB, `
+    + `jsonld ${(aggregateResult.jsonldBytes / 1048576).toFixed(1)}MB; `
+    + `feed ${(aggregateFeedMs / 1000).toFixed(1)}s in the per-concept loop)`,
+  );
 
   const CHUNK_SIZE = 500;
   const chunks = [];
