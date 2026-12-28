@@ -41,3 +41,24 @@ jobs:
 
       - name: Post-build smoke test
         run: npm run smoke
+
+  node-floor:
+    # package.json declares engines.node >=20; this leg runs the suite on the
+    # declared floor so a drift (or an exercised floor) shows up here (#336).
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Script syntax gate
+        run: npm run check:scripts
+
+      - run: npm test
+
+      - run: npx vue-tsc --noEmit
