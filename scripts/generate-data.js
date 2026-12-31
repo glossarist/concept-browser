@@ -1836,7 +1836,12 @@ function termToDesignation(term) {
 }
 function defsToJsonLd(defs) {
   if (!defs || !Array.isArray(defs)) return [];
-  return defs.map((d) => ({ "@type": "gl:DetailedDefinition", "gl:content": d.content || "" })).filter((d) => d["gl:content"]);
+  return defs.map((d) => {
+    const doc = { "@type": "gl:DetailedDefinition", "gl:content": d.content || "" };
+    if (d.type) doc["gl:hasDefinitionType"] = d.type;
+    if (d.sources && d.sources.length) doc["gl:source"] = sourcesToJsonLd(d.sources);
+    return doc;
+  }).filter((d) => d["gl:content"]);
 }
 function refToJsonLd(ref, typeName = "gl:Ref") {
   if (!ref) return void 0;
@@ -2509,7 +2514,7 @@ async function processDataset(dir, register, opts) {
   console.log(`Processing ${register}: ${files.length} files`);
   const conceptsDir = path4.join(DATA, register, "concepts");
   fs3.mkdirSync(conceptsDir, { recursive: true });
-  const EMISSION_CACHE_VERSION = 2;
+  const EMISSION_CACHE_VERSION = 3;
   const EMISSION_EXTENSIONS = ["json", "ttl", "jsonld", "tbx", "yaml"];
   const cacheDir = path4.join(ROOT, ".gcb-cache");
   const cachePath = path4.join(cacheDir, `${register}.json`);
