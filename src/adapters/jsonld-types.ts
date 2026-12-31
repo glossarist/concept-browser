@@ -13,6 +13,8 @@ export interface JsonLdContent {
   'gl:content'?: string;
   'gl:hasDefinitionType'?: string;
   'definition_type'?: string;
+  /** Entry-level provenance (definition / note / example sources). */
+  'gl:source'?: JsonLdSource[];
 }
 
 export interface JsonLdDate {

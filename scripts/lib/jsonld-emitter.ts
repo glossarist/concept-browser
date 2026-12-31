@@ -80,7 +80,17 @@ export function termToDesignation(term: Record<string, any>): Record<string, any
 export function defsToJsonLd(defs: any[]): Record<string, any>[] {
   if (!defs || !Array.isArray(defs)) return [];
   return defs
-    .map(d => ({ '@type': 'gl:DetailedDefinition', 'gl:content': d.content || '' }))
+    .map(d => {
+      const doc: Record<string, any> = { '@type': 'gl:DetailedDefinition', 'gl:content': d.content || '' };
+      // The dataset's content-entry type (ISO 704:2022 §5.3 — intensional /
+      // extensional / …) rides the wire as the term the SPA's model-bridge
+      // already reads (concept-model#110).
+      if (d.type) doc['gl:hasDefinitionType'] = d.type;
+      // Entry-level provenance (per ISO 10241-1) — the same wire shape as
+      // the concept/localization source lists.
+      if (d.sources && d.sources.length) doc['gl:source'] = sourcesToJsonLd(d.sources);
+      return doc;
+    })
     .filter(d => d['gl:content']);
 }
 
