@@ -10,7 +10,9 @@
  *     "gl:caption": { ... },
  *     "gl:description": { ... },
  *     "gl:expression": { "eng": "E = mc^2", "fra": "E = mc^2" },
- *     "gl:notation": "latex" | "mathml" | "asciimath",
+ *     "gl:notation": "latex" | "mathml" | "asciimath" | "unitsml" | ... (the
+ *       Plurimath notation vocabulary — FORMULA_NOTATIONS mirroring the
+ *       concept-model FormulaNotation enum),
  *     "gl:source": [ ... ]
  *   }
  */
@@ -18,8 +20,7 @@
 import { Formula } from 'glossarist';
 import { isType, pickField, localized } from './prefix';
 import { sourcesFromJsonLd } from './source-bridge';
-
-const NOTATION_SET: ReadonlySet<string> = new Set(['latex', 'mathml', 'asciimath']);
+import { isFormulaNotation } from './types';
 
 export function formulaFromJsonLd(doc: Record<string, unknown>): Formula | null {
   if (!isType(doc, 'Formula')) return null;
@@ -30,8 +31,11 @@ export function formulaFromJsonLd(doc: Record<string, unknown>): Formula | null 
   const expression = localized(doc, 'expression');
   if (!expression) return null;
 
-  const notationRaw = (pickField<string>(doc, 'notation') ?? '').toLowerCase();
-  const notation = NOTATION_SET.has(notationRaw) ? notationRaw : 'latex';
+  // The notation is drawn from the Plurimath vocabulary (FORMULA_NOTATIONS).
+  // An unknown or missing value is not guessed as LaTeX: it is omitted so
+  // the renderer falls back to the raw source instead of mis-typesetting.
+  const notationRaw = (pickField<string>(doc, 'notation') ?? '').trim().toLowerCase();
+  const notation = isFormulaNotation(notationRaw) ? notationRaw : null;
 
   const identifier = pickField<string>(doc, 'identifier');
   const caption = localized(doc, 'caption');
@@ -41,7 +45,7 @@ export function formulaFromJsonLd(doc: Record<string, unknown>): Formula | null 
   return new Formula({
     id,
     expression: expression as any,
-    notation,
+    ...(notation && { notation }),
     ...(identifier && { identifier }),
     ...(caption && { caption }),
     ...(description && { description }),

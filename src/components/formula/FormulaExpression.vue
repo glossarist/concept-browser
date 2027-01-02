@@ -3,9 +3,16 @@
  * FormulaExpression — renders one formula expression in its notation.
  *
  * Uses Plurimath (the project's existing math library, NOT KaTeX) to
- * render LaTeX / AsciiMath / MathML to MathML+HTML. Plurimath output
- * includes semantic MathML for screen readers as a by-product of its
- * internal pipeline, so no extra a11y work is needed.
+ * render the notations the plurimath-ts runtime reads (asciimath, latex,
+ * mathml, html, unicode, omml, unitsml). Plurimath output includes
+ * semantic MathML for screen readers as a by-product of its internal
+ * pipeline, so no extra a11y work is needed.
+ *
+ * The notation vocabulary is the concept-model FormulaNotation (the
+ * Plurimath VALID_TYPES set: 13 notations). A notation the JS runtime does
+ * not read (pma, openmath, content_mathml, lean, metamath, typst), a
+ * missing notation, or a render failure displays the raw source in an
+ * escaped <code> element — never injected as HTML.
  *
  * The expression is a LocalizedString — different locales can name
  * variables in their local language while keeping the same notation type.
@@ -24,23 +31,35 @@ const props = defineProps<{
 
 const resolved = computed(() => pickLocaleMap(props.expression ?? undefined, props.locale, props.fallbackChain));
 const html = ref<string>('');
+const raw = ref<string>('');
 const lang = computed(() => resolved.value ? localeToBcp47(resolved.value.locale) : undefined);
 
-const PLURIMATH_FORMAT: Record<FormulaNotation, string> = {
-  latex: 'latex',
-  asciimath: 'asciimath',
-  mathml: 'mathml',
-};
+/** The input formats @plurimath/plurimath reads (plurimath-ts FORMATS). */
+const PLURIMATH_FORMATS: ReadonlySet<string> = new Set([
+  'asciimath',
+  'latex',
+  'mathml',
+  'html',
+  'unicode',
+  'omml',
+  'unitsml',
+]);
 
 async function render() {
   const r = resolved.value;
-  if (!r || !props.notation) { html.value = ''; return; }
+  html.value = '';
+  raw.value = '';
+  if (!r) return;
+  if (!props.notation || !PLURIMATH_FORMATS.has(props.notation)) {
+    raw.value = r.text;
+    return;
+  }
   try {
     const Plurimath = await loadPlurimath();
-    const p = new Plurimath(r.text, PLURIMATH_FORMAT[props.notation]);
+    const p = new Plurimath(r.text, props.notation);
     html.value = p.toMathml().replace('display="block"', 'display="inline"').trim();
   } catch {
-    html.value = `<code class="formula-fallback">${r.text}</code>`;
+    raw.value = r.text;
   }
 }
 
@@ -51,7 +70,7 @@ watch([resolved, () => props.notation], render);
 <template>
   <span class="formula__expression" :lang="lang">
     <span v-if="html" v-html="html"></span>
-    <code v-else></code>
+    <code v-else-if="raw" class="formula-fallback">{{ raw }}</code>
   </span>
 </template>
 

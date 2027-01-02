@@ -64,7 +64,35 @@ export type TableContent =
   | { kind: 'structured'; headers: LocalizedString[]; rows: LocalizedString[][] }
   | { kind: 'markup'; markup: LocalizedString };
 
-export type FormulaNotation = 'latex' | 'mathml' | 'asciimath';
+/**
+ * The formula notation vocabulary — mirrors concept-model `FormulaNotation`
+ * (models/concepts/FormulaNotation.lutaml), whose members are exactly
+ * Plurimath::Math::VALID_TYPES (plurimath/plurimath) and the glossarist-js
+ * FORMULA_NOTATIONS export. `unitsml` is the UnitsML unit-expression
+ * notation (unitsml(...), the AsciiUnits grammar).
+ */
+export const FORMULA_NOTATIONS = [
+  'omml',
+  'html',
+  'latex',
+  'mathml',
+  'unitsml',
+  'unicode',
+  'asciimath',
+  'pma',
+  'openmath',
+  'content_mathml',
+  'lean',
+  'metamath',
+  'typst',
+] as const;
+
+export type FormulaNotation = (typeof FORMULA_NOTATIONS)[number];
+
+/** True when +value+ is a Plurimath notation name (one of FORMULA_NOTATIONS). */
+export function isFormulaNotation(value: unknown): value is FormulaNotation {
+  return typeof value === 'string' && (FORMULA_NOTATIONS as readonly string[]).includes(value);
+}
 
 /**
  * V3 NonVerbRep runtime shape.

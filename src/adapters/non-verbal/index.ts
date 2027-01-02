@@ -22,6 +22,8 @@ export type {
   NonVerbalReference,
 } from './types';
 
+export { FORMULA_NOTATIONS, isFormulaNotation } from './types';
+
 export type {
   Figure,
   FigureImage,
